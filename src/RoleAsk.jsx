@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getRole, setRole, useRole } from './role';
+import { setRole, useRole } from './role';
+import { readWorkPass, saveWorkPass } from './workStore';
+import { requestWork } from './workSync';
 
 // 猫头顶那张问话的小卡片。进首页 1.4 秒后出现，只问一次：
 //   「欢迎回来，你是 Linda 吗？」
@@ -8,8 +10,6 @@ import { getRole, setRole, useRole } from './role';
 //
 // 它不验证真伪：任何 6 位以上的话都能"进来"。真正的锁在待办那条线上，
 // 口令不对只是打不开旧记录 —— 卡片上也这么写了。
-
-const PASS_KEY = 'hub-work-pass';
 
 export default function RoleAsk() {
   const role = useRole();
@@ -35,8 +35,7 @@ export default function RoleAsk() {
   }, [step]);
 
   function yes() {
-    let saved = '';
-    try { saved = window.localStorage.getItem(PASS_KEY) || ''; } catch { saved = ''; }
+    const saved = readWorkPass();
     if (saved.length >= 6) {
       setRole('host');
       window.dispatchEvent(new CustomEvent('hub:toast', { detail: '欢迎回来，Linda' }));
@@ -59,23 +58,19 @@ export default function RoleAsk() {
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/work', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'pull', payload: { pass: value } }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined,
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) throw new Error(String(data?.error || res.status));
-      try { window.localStorage.setItem(PASS_KEY, value); } catch { /* 存不了就本次有效 */ }
+      const data = await requestWork('pull', value);
+      saveWorkPass(value);
       setRole('host');
       window.dispatchEvent(new CustomEvent('hub:toast', {
         detail: data.items?.length ? `欢迎回来，${data.items.length} 条待办在等你` : '欢迎回来',
       }));
       setStep('done');
-    } catch {
-      setError('连不上云端，等网络稳一点再试');
+    } catch (error) {
+      const code = String(error?.code || '');
+      if (code === 'weak_pass') setError('这句太短了，至少要 6 个字符');
+      else if (code === 'timeout' || code === 'network') setError('连不上云端，等网络稳一点再试');
+      else if (code === 'bad_pass') setError('这句口令没有被云端接受');
+      else setError('云端暂时不可用，等一会儿再试');
     } finally {
       setBusy(false);
     }

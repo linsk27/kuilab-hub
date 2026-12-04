@@ -1,24 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { ListChecks } from '@phosphor-icons/react';
+import { openItems, readWork, todayDone } from './workStore';
 
 // 首页左栏的「工作台」入口。
 // 只读 localStorage 里的条数，就为了那一句「还剩几件」——
 // 一个数字比一个图标更容易让人点进去。
 
-const KEY = 'hub-work-v1';
-
 function readOpen() {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(KEY) || '[]');
-    if (!Array.isArray(raw)) return 0;
-    const today = new Date();
-    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    // 未完成的都算；今天勾掉的写成"今天清完了"更有成就感
-    const open = raw.filter(item => item && !item.done).length;
-    if (open) return open;
-    const doneToday = raw.filter(item => item && item.done && String(item.doneAt || '').slice(0, 10) === key).length;
-    return doneToday ? -doneToday : 0;
-  } catch { return 0; }
+  const items = readWork();
+  // 未完成的都算；今天勾掉的写成"今天清完了"更有成就感。
+  const open = openItems(items).length;
+  if (open) return open;
+  const done = todayDone(items).length;
+  return done ? -done : 0;
 }
 
 export default function WorkEntry() {

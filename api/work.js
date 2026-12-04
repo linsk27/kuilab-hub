@@ -8,6 +8,9 @@ const ENDPOINT = process.env.WB_STATION_ENDPOINT || 'https://paper-personal-hub.
 const KEY = process.env.WB_PUBLISHABLE_KEY || 'wbpk_eVEY1aEpbxlBCrnf210BzL_660WITnYX51B0LFZEurdcxLXJKsTkod8';
 const RPC_URL = `${ENDPOINT}/.cloud/database/rest/rpc/work_rpc`;
 const MAX_BODY = 200000;
+const UPSTREAM_TIMEOUT_MS = 12000;
+const UPSTREAM_ATTEMPTS = 2;
+const UPSTREAM_RETRY_DELAY_MS = 250;
 const ACTIONS = new Set(['pull', 'push']);
 
 function hostOf(value) {
@@ -18,6 +21,36 @@ function allowedHost(host) {
     || /\.vercel\.app$/i.test(host)
     || /^(localhost|127\.0\.0\.1)$/i.test(host) || /\.localhost$/i.test(host)
     || host === 'paper-personal-hub.app.workbuddy.host';
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fetchUpstream(body) {
+  let lastError;
+  for (let attempt = 0; attempt < UPSTREAM_ATTEMPTS; attempt += 1) {
+    try {
+      const upstream = await fetch(RPC_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-wb-webapp-access-key': KEY,
+        },
+        body,
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+      const retryableStatus = upstream.status === 408 || upstream.status === 429 || upstream.status >= 500;
+      if (retryableStatus && attempt < UPSTREAM_ATTEMPTS - 1) {
+        await upstream.body?.cancel().catch(() => {});
+        await wait(UPSTREAM_RETRY_DELAY_MS);
+        continue;
+      }
+      return upstream;
+    } catch (error) {
+      lastError = error;
+      if (attempt < UPSTREAM_ATTEMPTS - 1) await wait(UPSTREAM_RETRY_DELAY_MS);
+    }
+  }
+  throw lastError || new Error('upstream_unavailable');
 }
 
 export default async function handler(req, res) {
@@ -57,17 +90,22 @@ export default async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch(RPC_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-wb-webapp-access-key': KEY },
-      body,
-      signal: AbortSignal.timeout(8000),
-    });
+    const upstream = await fetchUpstream(body);
     const text = await upstream.text();
+    let data;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!data || typeof data !== 'object') {
+      res.status(502).json({ ok: false, error: 'upstream_bad_response' });
+      return;
+    }
     res.status(upstream.status);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.send(text || '{}');
-  } catch {
-    res.status(502).json({ ok: false, error: 'upstream_unavailable' });
+    res.json(data);
+  } catch (error) {
+    const timedOut = /abort|timeout/i.test(String(error?.name || error?.message || ''));
+    res.status(timedOut ? 504 : 502).json({
+      ok: false,
+      error: timedOut ? 'upstream_timeout' : 'upstream_unavailable',
+    });
   }
 }

@@ -4,6 +4,33 @@ import ThemeToggle from './ThemeToggle';
 import { useTheme } from './theme';
 import SiteNav from './SiteNav';
 import { useRole, setRole } from './role';
+import {
+  clearWorkIdentity,
+  hasPendingWork,
+  localDay,
+  markWorkSynced,
+  markUnsyncedChanges,
+  mergeWorkItems,
+  parseWorkImport,
+  readDraft,
+  readLocalOnly,
+  readWorkPass,
+  readWorkState,
+  saveDraft,
+  saveLocalOnly,
+  saveWork,
+  saveWorkPass,
+  todayKey,
+  WORK_SCHEMA_VERSION,
+} from './workStore';
+import {
+  requestWork,
+  retryDelay,
+  syncFailureKind,
+  syncFailureMessage,
+  toRemoteWorkItems,
+} from './workSync';
+import { buildWorkWeekReport, getWorkWeekRange } from './workReport';
 import './work.css';
 
 // #/work —— 上班时用的待办页。
@@ -14,21 +41,6 @@ import './work.css';
 //
 // 删除是软删除（deleted: true）—— 多设备之间必须能传达"这条被删了"，
 // 直接物理删除的话，另一台设备下次同步会把它重新插回来。
-
-const KEY = 'hub-work-v1';
-const PASS_KEY = 'hub-work-pass';
-const LOCAL_ONLY_KEY = 'hub-work-local';
-
-function todayKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-// ISO 是 UTC，直接截字符串会差 8 小时（下午三点写成 07:00）。
-function localDay(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : todayKey(d);
-}
 
 function hhmm(iso) {
   if (!iso) return '';
@@ -50,40 +62,6 @@ function stampLabel(iso, base) {
   return `${month}/${date} ${time}`;
 }
 
-function stampOf(item) {
-  return new Date(item.upd || item.doneAt || item.at || 0).getTime() || 0;
-}
-
-function loadAll() {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(KEY) || '[]');
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter(item => item && typeof item.text === 'string')
-      // 早期本地数据没有 upd，用创建时间补上，合并时才有得比
-      .map(item => ({ ...item, upd: item.upd || item.at || new Date().toISOString() }));
-  } catch { return []; }
-}
-
-function saveAll(items) {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(items));
-    window.dispatchEvent(new Event('hub:work'));
-  } catch { /* 隐私模式：这一次能用，关掉就没了 */ }
-}
-
-// 合并两份清单：同一条按 upd 取新的。服务器和本地都不知道谁是"真相"，
-// 时间戳是唯一可靠的裁判，这样两台设备离线各改各的也不会互相覆盖。
-function mergeLists(local, remote) {
-  const map = new Map();
-  [...local, ...remote].forEach(item => {
-    if (!item || !item.id) return;
-    const prev = map.get(item.id);
-    if (!prev || stampOf(item) >= stampOf(prev)) map.set(item.id, item);
-  });
-  return [...map.values()];
-}
-
 function dayLabel(key) {
   const today = todayKey();
   const yest = todayKey(new Date(Date.now() - 86400000));
@@ -93,24 +71,22 @@ function dayLabel(key) {
   return `${Number(m)} 月 ${Number(d)} 日`;
 }
 
-async function callWork(action, pass, payload = {}) {
-  const res = await fetch('/api/work', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, payload: { pass, ...payload } }),
-    cache: 'no-store',
-    signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.ok) throw new Error(String(data?.error || `work ${res.status}`));
-  return data;
+function nextStamp(items, id) {
+  const previous = items
+    .filter(item => item.id === id)
+    .map(item => Date.parse(item.upd || ''))
+    .filter(Number.isFinite);
+  return new Date(Math.max(Date.now(), ...previous.map(value => value + 1))).toISOString();
 }
 
 export default function WorkPage() {
   const { theme, toggle } = useTheme();
   const role = useRole();
-  const [items, setItems] = useState(loadAll);
-  const [draft, setDraft] = useState('');
+  const initialState = useRef(null);
+  if (initialState.current === null) initialState.current = readWorkState();
+
+  const [items, setItems] = useState(initialState.current.items);
+  const [draft, setDraft] = useState(readDraft);
   // day 为空 = 全部（进页面默认看全部）；选了某天就只看那天。
   // pickMonth 只是月历翻到哪个月。
   const [pickMonth, setPickMonth] = useState(() => {
@@ -118,63 +94,147 @@ export default function WorkPage() {
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [day, setDay] = useState('');
-  const [pass, setPass] = useState(() => { try { return window.localStorage.getItem(PASS_KEY) || ''; } catch { return ''; } });
-  const [localOnly, setLocalOnly] = useState(() => { try { return window.localStorage.getItem(LOCAL_ONLY_KEY) === '1'; } catch { return false; } });
+  const [pass, setPass] = useState(readWorkPass);
+  const [localOnly, setLocalOnly] = useState(readLocalOnly);
   const [draftPass, setDraftPass] = useState('');
   const [passError, setPassError] = useState('');
   const [sync, setSync] = useState('idle');   // idle | pulling | pushing | offline | error
+  const [syncMessage, setSyncMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [storageError, setStorageError] = useState(() => (
+    initialState.current.error
+      ? initialState.current.source === 'backup'
+        ? '主本机快照异常，已经从恢复副本载入。请重新修改一次以确认可以保存。'
+        : '浏览器本地存储不可用，这次修改可能无法保留。'
+      : ''
+  ));
   const inputRef = useRef(null);
   const fileRef = useRef(null);
   const pushTimer = useRef(0);
+  const retryTimer = useRef(0);
+  const retryAttempt = useRef(0);
+  const retryAction = useRef('pull');
+  const syncLock = useRef(false);
+  const mounted = useRef(true);
   const latest = useRef(items);
   const today = todayKey();
 
   const alive = useMemo(() => items.filter(item => !item.deleted), [items]);
   const locked = !pass && !localOnly;
+  const pendingCount = useMemo(() => items.filter(item => item.pending).length, [items]);
 
   // ---- 同步 ----
+  const persistLocally = next => {
+    const result = saveWork(next);
+    if (!result.ok) {
+      setStorageError('本机保存失败，这次修改没有提交。请保留输入并检查浏览器存储空间。');
+      return false;
+    }
+    latest.current = next;
+    setItems(next);
+    setStorageError(result.warning
+      ? '主快照写入失败，但恢复副本已经保存。下次打开会从恢复副本读取。'
+      : '');
+    return true;
+  };
+
+  const queueRetry = (action, error) => {
+    if (!pass || localOnly || !mounted.current) return;
+    if (error?.retryable === false) {
+      retryAttempt.current = 0;
+      return;
+    }
+    retryAction.current = action;
+    window.clearTimeout(retryTimer.current);
+    const delay = retryDelay(retryAttempt.current);
+    retryAttempt.current += 1;
+    retryTimer.current = window.setTimeout(() => {
+      if (!mounted.current || !pass || localOnly) return;
+      if (action === 'push' && hasPendingWork(latest.current)) pushNow(latest.current);
+      else pull();
+    }, delay);
+  };
+
   const pushNow = async list => {
-    if (!pass || localOnly) return;
+    if (!pass || localOnly || syncLock.current) return;
+    const currentList = Array.isArray(list) ? list : latest.current;
+    const pendingItems = currentList.filter(item => item.pending);
+    if (!pendingItems.length) return;
+
+    syncLock.current = true;
     setSync('pushing');
+    setSyncMessage('');
     try {
-      await callWork('push', pass, {
-        items: list.map(item => ({
-          id: item.id,
-          text: item.text,
-          done: Boolean(item.done),
-          deleted: Boolean(item.deleted),
-          at: item.at || new Date().toISOString(),
-          doneAt: item.doneAt || '',
-          upd: item.upd || new Date().toISOString(),
-        })),
+      const result = await requestWork('push', pass, {
+        items: toRemoteWorkItems(pendingItems),
       });
-      setSync('idle');
+      const accepted = Number(result?.count);
+      if (Number.isFinite(accepted) && accepted < pendingItems.length) {
+        setSync('error');
+        setSyncMessage('云端保留了较新的版本，正在重新对账；本机改动没有丢失。');
+        queueRetry('pull', { retryable: true });
+        return;
+      }
+      const current = readWorkState().items;
+      const cleared = markWorkSynced(current, pendingItems);
+      if (persistLocally(cleared)) {
+        retryAttempt.current = 0;
+        setSync('idle');
+        if (hasPendingWork(cleared)) schedulePush(cleared, 500);
+      } else {
+        setSync('error');
+        setSyncMessage('云端已经收到，但本机状态没有写回。请先导出备份。');
+      }
     } catch (error) {
-      setSync(error?.name === 'TimeoutError' ? 'offline' : 'error');
+      setSync(syncFailureKind(error));
+      setSyncMessage(syncFailureMessage(error));
+      queueRetry('push', error);
+    } finally {
+      syncLock.current = false;
     }
   };
 
   const schedulePush = (list, delay = 1200) => {
-    if (!pass || localOnly) return;
+    if (!pass || localOnly || !hasPendingWork(list)) return;
     latest.current = list;
     window.clearTimeout(pushTimer.current);
     pushTimer.current = window.setTimeout(() => pushNow(latest.current), delay);
   };
 
   const pull = async () => {
-    if (!pass || localOnly) return;
+    if (!pass || localOnly || syncLock.current) return;
+    syncLock.current = true;
     setSync('pulling');
+    setSyncMessage('');
     try {
-      const data = await callWork('pull', pass);
-      const merged = mergeLists(loadAll(), data.items || []);
-      setItems(merged);
-      saveAll(merged);
-      setSync('idle');
-      // 本地新加的（离线时写的）要补推上去
-      if (merged.length) schedulePush(merged, 600);
+      const data = await requestWork('pull', pass);
+      const local = readWorkState().items;
+      const remoteItems = data.items || [];
+      const merged = markUnsyncedChanges(mergeWorkItems(local, remoteItems), remoteItems);
+      if (persistLocally(merged)) {
+        retryAttempt.current = 0;
+        setSync('idle');
+        // 本地新加的、或旧版本留下但云端没有的，都要补推。
+        if (hasPendingWork(merged)) schedulePush(merged, 600);
+      } else {
+        setSync('error');
+        setSyncMessage('云端读取成功，但本机保存失败，没有覆盖现有界面数据。');
+      }
     } catch (error) {
-      setSync(error?.name === 'TimeoutError' ? 'offline' : 'error');
+      setSync(syncFailureKind(error));
+      setSyncMessage(syncFailureMessage(error));
+      queueRetry('pull', error);
+    } finally {
+      syncLock.current = false;
     }
+  };
+
+  const retryNow = () => {
+    window.clearTimeout(retryTimer.current);
+    retryAttempt.current = 0;
+    setSyncMessage('');
+    if (retryAction.current === 'push' && hasPendingWork(latest.current)) pushNow(latest.current);
+    else pull();
   };
 
   useEffect(() => {
@@ -182,15 +242,50 @@ export default function WorkPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pass, localOnly]);
 
-  useEffect(() => () => window.clearTimeout(pushTimer.current), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(pushTimer.current);
+      window.clearTimeout(retryTimer.current);
+    };
+  }, []);
 
   // 切回这一页时补一次，免得两台设备之间长期各说各话
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible' && pass && !localOnly) pull(); };
+    const onOnline = () => retryNow();
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pass, localOnly]);
+
+  // 另一标签页保存后立即刷新这一页，不在旧列表上继续覆盖。
+  useEffect(() => {
+    const refresh = () => {
+      const state = readWorkState();
+      latest.current = state.items;
+      setItems(state.items);
+      if (state.error) {
+        setStorageError(state.source === 'backup'
+          ? '主快照异常，已从恢复副本载入。'
+          : '浏览器本地存储读取异常。');
+      } else setStorageError('');
+    };
+    const onStorage = event => {
+      if (!event.key || event.key === 'hub-work-v1' || event.key === 'hub-work-backup-v1') refresh();
+    };
+    window.addEventListener('hub:work', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('hub:work', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const open = useMemo(
     () => alive.filter(item => !item.done).sort((a, b) => (b.at || '').localeCompare(a.at || '')),
@@ -264,10 +359,25 @@ export default function WorkPage() {
     return { y, m, days, count };
   }, [pickMonth, createdByDay]);
 
-  function commit(next) {
-    setItems(next);
-    saveAll(next);
+  function commit(updater) {
+    // 每次都从持久层取最新值；另一个标签页刚写入的数据不会被旧闭包覆盖。
+    const current = readWorkState().items;
+    const proposed = typeof updater === 'function' ? updater(current) : updater;
+    const before = new Map(current.map(item => [item.id, item]));
+    const next = proposed.map(item => {
+      const previous = before.get(item.id);
+      const changed = !previous
+        || previous.upd !== item.upd
+        || previous.text !== item.text
+        || previous.done !== item.done
+        || previous.deleted !== item.deleted;
+      return changed ? { ...item, pending: true } : item;
+    });
+    if (!persistLocally(next)) return false;
+    latest.current = next;
+    setActionError('');
     schedulePush(next);
+    return true;
   }
 
   // 选某一天：整页跟着走，月历也翻到那个月（窄屏下拉可能跨月）
@@ -285,59 +395,101 @@ export default function WorkPage() {
 
   const shiftMonth = step => setPickMonth(cur => new Date(cur.getFullYear(), cur.getMonth() + step, 1));
 
+  function updateDraft(value) {
+    setDraft(value);
+    setActionError('');
+    if (!saveDraft(value)) {
+      setStorageError('输入草稿也无法保存到本机。请不要关闭页面，先复制内容。');
+    }
+  }
+
   function add(event) {
     event.preventDefault();
     const text = draft.trim();
     if (!text) { inputRef.current?.focus(); return; }
-    const now = new Date().toISOString();
-    commit([{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, done: false, deleted: false, at: now, doneAt: null, upd: now }, ...items]);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const saved = commit(current => {
+      const now = nextStamp(current, id);
+      return [{ id, text, done: false, deleted: false, at: now, doneAt: null, upd: now }, ...current];
+    });
+    if (!saved) {
+      inputRef.current?.focus();
+      return;
+    }
     setDraft('');
+    saveDraft('');
     inputRef.current?.focus();
   }
 
   function toggleDone(id) {
-    const now = new Date().toISOString();
-    commit(items.map(item => (item.id === id
-      ? { ...item, done: !item.done, doneAt: item.done ? null : now, upd: now }
-      : item)));
+    commit(current => {
+      const now = nextStamp(current, id);
+      return current.map(item => (item.id === id
+        ? { ...item, done: !item.done, doneAt: item.done ? null : now, upd: now }
+        : item));
+    });
   }
 
   function remove(id) {
-    const now = new Date().toISOString();
-    commit(items.map(item => (item.id === id ? { ...item, deleted: true, upd: now } : item)));
+    commit(current => {
+      const now = nextStamp(current, id);
+      return current.map(item => (item.id === id ? { ...item, deleted: true, upd: now } : item));
+    });
   }
 
   function unlock(event) {
     event.preventDefault();
     const value = draftPass.trim();
     if (value.length < 6) { setPassError('至少要 6 个字符，长一点才安全'); return; }
-    try { window.localStorage.setItem(PASS_KEY, value); } catch { /* 存不了就本次有效 */ }
+    if (!saveWorkPass(value)) {
+      setStorageError('口令这次可以使用，但浏览器无法保存它；刷新后需要重新输入。');
+    }
     setPass(value);
     setPassError('');
     setDraftPass('');
   }
 
   function useLocalOnly() {
-    try { window.localStorage.setItem(LOCAL_ONLY_KEY, '1'); } catch { /* 同上 */ }
+    if (!saveLocalOnly(true)) {
+      setStorageError('无法保存“仅本机”设置；关闭页面后需要重新选择。');
+    }
     setLocalOnly(true);
   }
 
   function signOut() {
-    try {
-      window.localStorage.removeItem(PASS_KEY);
-      window.localStorage.removeItem(LOCAL_ONLY_KEY);
-    } catch { /* 同上 */ }
+    clearWorkIdentity();
+    window.clearTimeout(pushTimer.current);
+    window.clearTimeout(retryTimer.current);
     setLocalOnly(false);
     setPass('');
     setSync('idle');
+    setSyncMessage('');
   }
 
   function exportAll() {
-    const blob = new Blob([JSON.stringify(alive, null, 2)], { type: 'application/json' });
+    const snapshot = {
+      version: WORK_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      items,
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `work-${today}.json`;
+    link.download = `work-backup-${today}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportWeek() {
+    const now = new Date();
+    const range = getWorkWeekRange(now);
+    const report = buildWorkWeekReport(items, now);
+    const blob = new Blob([`${report}\n`], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `work-week-${range.startKey}_${range.endKey}.md`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -349,10 +501,13 @@ export default function WorkPage() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed)) throw new Error('not array');
-        commit(mergeLists(items, parsed.filter(item => item && typeof item.text === 'string' && item.id)));
-      } catch { /* 文件不对就当没发生 */ }
+        const imported = parseWorkImport(reader.result);
+        if (!imported.length) throw new Error('empty_import');
+        const saved = commit(current => mergeWorkItems(current, imported));
+        if (saved) setActionError('');
+      } catch {
+        setActionError('这个备份文件无法识别，请选择工作台导出的 JSON 文件。');
+      }
     };
     reader.readAsText(file);
   }
@@ -383,12 +538,18 @@ export default function WorkPage() {
     </ul>
   );
 
-  const syncLabel = localOnly ? '只在这台设备'
-    : sync === 'pulling' ? '正在取云端…'
-      : sync === 'pushing' ? '正在存入云端…'
-        : sync === 'offline' ? '离线，先存在本机'
-          : sync === 'error' ? '这次没同步上，稍后重试'
-            : '已同步';
+  const syncLabel = storageError ? '本机保存需检查'
+    : localOnly ? (pendingCount ? `仅本机 · ${pendingCount} 条待同步` : '仅本机 · 已保存')
+      : sync === 'pulling' ? '正在取云端…'
+        : sync === 'pushing' ? '正在存入云端…'
+          : sync === 'offline' ? '离线 · 本机已保存'
+            : sync === 'error' ? '云端未同步 · 本机已保存'
+              : pendingCount ? `本机已保存 · ${pendingCount} 条待同步`
+                : '本机已保存';
+  const syncTone = storageError ? 'error' : sync;
+  const notice = storageError
+    || actionError
+    || ((sync === 'offline' || sync === 'error') ? syncMessage : '');
 
   return (
     <div className="page uses-page">
@@ -555,7 +716,7 @@ export default function WorkPage() {
                 <input
                   ref={inputRef}
                   value={draft}
-                  onChange={event => setDraft(event.target.value)}
+                  onChange={event => updateDraft(event.target.value)}
                   placeholder="写一件事，回车记到今天"
                   aria-label="新的待办"
                   maxLength={160}
@@ -586,8 +747,15 @@ export default function WorkPage() {
               <i aria-hidden="true">▾</i>
             </label>
 
-            {(sync === 'offline' || sync === 'error') && (
-              <p className="wk-offline">云端这次没连上，先显示本机这份；网络通了会自动再取一次。</p>
+            {notice && (
+              <div className={`wk-offline${storageError ? ' is-storage' : ''}`} role={storageError ? 'alert' : 'status'}>
+                <span>{notice}</span>
+                {!localOnly && !storageError && (sync === 'offline' || sync === 'error') && (
+                  <button type="button" onClick={retryNow}>
+                    立即重试
+                  </button>
+                )}
+              </div>
             )}
 
             {/* 两栏并排：左边还没勾的，右边勾掉的；不选日期就是全部 */}
@@ -632,12 +800,17 @@ export default function WorkPage() {
         {role !== 'guest' && !locked && (
           <footer className="uses-foot">
             <span className="wk-foot-left">
-              <span className={`wk-sync is-${sync}${localOnly ? ' is-local' : ''}`}>
-                {localOnly ? <CloudSlash size={11} weight="light" aria-hidden="true" /> : <CloudCheck size={11} weight="light" aria-hidden="true" />}
+              <span className={`wk-sync is-${syncTone}${localOnly ? ' is-local' : ''}`}>
+                {(localOnly || storageError || sync === 'offline' || sync === 'error')
+                  ? <CloudSlash size={11} weight="light" aria-hidden="true" />
+                  : <CloudCheck size={11} weight="light" aria-hidden="true" />}
                 {syncLabel}
               </span>
               <button type="button" className="wk-foot-btn" onClick={exportAll}>
-                <DownloadSimple size={12} weight="light" aria-hidden="true" />导出
+                <DownloadSimple size={12} weight="light" aria-hidden="true" />备份全部
+              </button>
+              <button type="button" className="wk-foot-btn" onClick={exportWeek}>
+                <DownloadSimple size={12} weight="light" aria-hidden="true" />导出本周
               </button>
               <button type="button" className="wk-foot-btn" onClick={() => fileRef.current?.click()}>
                 <UploadSimple size={12} weight="light" aria-hidden="true" />导入

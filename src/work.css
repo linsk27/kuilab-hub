@@ -120,7 +120,7 @@
 
 
 /* 页脚：导出/导入放在左边，和「这站怎么搭的」同一行 */
-.wk-foot-left{display:inline-flex; align-items:center; gap:14px}
+.wk-foot-left{display:inline-flex; align-items:center; flex-wrap:wrap; gap:8px 14px}
 
 .wk-foot-btn{
   display:inline-flex; align-items:center; gap:4px; padding:4px 0;
@@ -154,7 +154,7 @@
   .wk-tabs{gap:16px; margin-top:24px}
   .wk-tab{font-size:9px; letter-spacing:.12em}
 
-  .uses-foot .wk-foot-left{gap:10px}
+  .uses-foot .wk-foot-left{gap:8px 10px}
 }
 
 .work-sheet .wk-add{margin-top:28px}
@@ -486,9 +486,35 @@
 
 /* 云端连不上时的提示 */
 .wk-offline{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:14px;
   margin:20px 0 0; padding:9px 12px; border-radius:9px;
   border:1px solid var(--warm-line); background:var(--warm-faint);
   font-size:11.5px; line-height:1.7; color:var(--ink-2);
+}
+
+.wk-offline > span{flex:1; min-width:0}
+
+.wk-offline button{
+  flex:none; min-height:28px; margin:-2px -4px -2px 0; padding:0 10px;
+  border:1px solid var(--warm-line); border-radius:7px; background:var(--btn-bg);
+  color:var(--ink-2); font:inherit; font-size:10.5px; line-height:1;
+  transition:background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease);
+}
+
+.wk-offline button:hover{
+  border-color:var(--warm); background:var(--btn-bg-h); color:var(--ink-strong);
+}
+
+.wk-offline button:focus-visible{outline:2px solid var(--warm); outline-offset:2px}
+
+.wk-offline.is-storage{
+  border-color:color-mix(in srgb, #C06448 48%, var(--warm-line));
+  background:color-mix(in srgb, #C06448 7%, var(--warm-faint));
+}
+
+@media(max-width:600px){
+  .wk-offline{flex-wrap:wrap}
+  .wk-offline button{margin-left:0}
 }
 
 /* 纸面给个更高的下限，两栏空着也不至于显小 */
