@@ -3,12 +3,29 @@
  * Zero external audio files, zero 404s, opt-in by default (never creates AudioContext until user toggles ON).
  */
 
+const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
+  zh: { text: '你好', locale: 'zh-CN', prefix: 'zh' },
+  en: { text: 'Hello', locale: 'en-US', prefix: 'en' },
+  ja: { text: 'こんにちは', locale: 'ja-JP', prefix: 'ja' },
+  fr: { text: 'Bonjour', locale: 'fr-FR', prefix: 'fr' },
+};
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public enabled = false;
   private vinylTimer: number | null = null;
   private vinylPlaying = false;
   private vinylStep = 0;
+
+  constructor() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices();
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -163,6 +180,40 @@ class SoundEngine {
   public pongHit(isWall = false) {
     if (!this.enabled) return;
     this.tick(isWall ? 340 : 540, isWall ? 0.025 : 0.042);
+  }
+
+  /** Native localized voice greeting ("你好" / "Hello" / "こんにちは" / "Bonjour") on manual language switch */
+  public speakGreeting(lang: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const entry = LANG_GREETINGS[lang] || LANG_GREETINGS.en;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+
+      const utter = new SpeechSynthesisUtterance(entry.text);
+      utter.lang = entry.locale;
+      utter.rate = lang === 'ja' ? 0.96 : 1.0;
+      utter.pitch = 1.02;
+      utter.volume = 0.92;
+
+      const voices = synth.getVoices();
+      if (voices.length > 0) {
+        const lowerLocale = entry.locale.toLowerCase();
+        const match =
+          voices.find(
+            (v) =>
+              v.lang.toLowerCase() === lowerLocale &&
+              /natural|neural|google|xiaoxiao|aria|nanami|denise/i.test(v.name)
+          ) ||
+          voices.find((v) => v.lang.toLowerCase() === lowerLocale) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(entry.prefix));
+        if (match) utter.voice = match;
+      }
+
+      synth.speak(utter);
+    } catch {
+      // Ignore if browser speech synthesis is unavailable
+    }
   }
 
   public startVinyl(trackIndex: number) {

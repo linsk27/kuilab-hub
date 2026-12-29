@@ -25,6 +25,13 @@ const COUNTRIES: CountryOrbitItem[] = [
 
 const LANG_ORDER: LangCode[] = ['zh', 'en', 'ja', 'fr'];
 
+const LANG_GREETING_LABEL: Record<LangCode, string> = {
+  zh: '你好',
+  en: 'Hello',
+  ja: 'こんにちは',
+  fr: 'Bonjour',
+};
+
 function locationToAngles(lat: number, lng: number): [number, number] {
   return [
     Math.PI - ((lng * Math.PI) / 180 - Math.PI / 2),
@@ -247,8 +254,12 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
 
   const selectLanguage = (next: LangCode) => {
     sfx.tick(760, 0.032);
+    sfx.speakGreeting(next);
     onChangeLang(next);
-    emitIslandPulse(TRANSLATIONS[next].islandSwitched, next.toUpperCase());
+    emitIslandPulse(
+      `${LANG_GREETING_LABEL[next]} · ${TRANSLATIONS[next].nativeName}`,
+      next.toUpperCase()
+    );
     if (isMobile) {
       setHovered(false);
       setHoverLang(null);
