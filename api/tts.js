@@ -1,27 +1,25 @@
 /**
- * Natural Expressive Unified-Timbre Neural TTS Endpoint (/api/tts).
+ * Fast, Natural Expressive Neural TTS Endpoint (/api/tts).
  *
  * Provider priority:
- * 1. FISH_AUDIO_API_KEY (+ optional FISH_AUDIO_VOICE_ID): Fish Audio S1/S2 — ultra-lifelike human
- *    breathing, laughter, and exact cross-lingual voice cloning (e.g. any anime/virtual-idol voice).
- * 2. Default (Zero-cost, always-on): Microsoft Edge Neural `en-US-EmmaMultilingualNeural` in ONE
- *    cohesive synthesis pass with natural subtle pitch (+0Hz..+11Hz, zero robotic formant buzz)
- *    and unified timbre across zh / en / ja / fr.
+ * 1. FISH_AUDIO_API_KEY (+ FISH_AUDIO_VOICE_ID): Fish Audio S1/S2 custom character voice.
+ * 2. SILICONFLOW_API_KEY || phone (zh / en / fr): FunAudioLLM/CosyVoice2-0.5B:bella
+ *    (~1.0s latency — 4x faster than EdgeTTS, ultra-human expressive delivery & laughter!).
+ * 3. Fallback / ja: Microsoft Edge Neural `en-US-EmmaMultilingualNeural` (+0Hz..+10Hz natural range).
  */
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const UNIFIED_VOICE = 'en-US-EmmaMultilingualNeural';
+const UNIFIED_EDGE_VOICE = 'en-US-EmmaMultilingualNeural';
 
-// Natural human-range prosody per mood (kept gentle to eliminate synthetic pitch artifacts)
 const MOOD_PROSODY = {
-  cheerful: { pitch: '+6Hz', rate: '+4%' },
-  excited: { pitch: '+10Hz', rate: '+7%' },
-  cozy: { pitch: '+0Hz', rate: '-4%' },
-  playful: { pitch: '+8Hz', rate: '+5%' },
-  shy: { pitch: '+2Hz', rate: '-2%' },
+  cheerful: { pitch: '+6Hz', rate: '+4%', cosySpeed: 1.07 },
+  excited: { pitch: '+10Hz', rate: '+7%', cosySpeed: 1.13 },
+  cozy: { pitch: '+0Hz', rate: '-4%', cosySpeed: 0.96 },
+  playful: { pitch: '+8Hz', rate: '+5%', cosySpeed: 1.09 },
+  shy: { pitch: '+2Hz', rate: '-2%', cosySpeed: 0.99 },
 };
 
-const MAX_CACHE = 48;
+const MAX_CACHE = 64;
 const audioCache = new Map();
 const ipHits = new Map();
 
@@ -35,7 +33,7 @@ function isRateLimited(req) {
 
   const now = Date.now();
   const list = (ipHits.get(ip) || []).filter((ts) => now - ts < 60_000);
-  if (list.length >= 30) {
+  if (list.length >= 40) {
     ipHits.set(ip, list);
     return true;
   }
@@ -44,7 +42,6 @@ function isRateLimited(req) {
   return false;
 }
 
-/** Clean Markdown, mood tags, emojis, and URLs for smooth natural spoken delivery */
 function cleanSpokenText(raw) {
   return String(raw || '')
     .replace(/\[mood:[a-z]+\]/gi, '')
@@ -60,7 +57,7 @@ function cleanSpokenText(raw) {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 260);
+    .slice(0, 220);
 }
 
 async function synthesizeFishAudio(text) {
@@ -77,7 +74,7 @@ async function synthesizeFishAudio(text) {
   };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
+  const timer = setTimeout(() => controller.abort(), 7500);
   try {
     const resp = await fetch('https://api.fish.audio/v1/tts', {
       method: 'POST',
@@ -99,19 +96,56 @@ async function synthesizeFishAudio(text) {
   }
 }
 
-async function synthesizeNaturalUnifiedMp3(text, mood) {
-  // 1. Prefer Fish Audio S1/S2 if configured for studio-grade anime character voice cloning
+/** Fast ~1.0s expressive CosyVoice2-0.5B:bella via SiliconFlow (zh / en / fr) */
+async function synthesizeCosyVoice2(text, lang, mood) {
+  if (lang === 'ja') return null; // Keep EdgeTTS for Japanese to avoid kanji looping
+  const apiKey = (process.env.SILICONFLOW_API_KEY || process.env.phone || '').trim();
+  if (!apiKey) return null;
+
+  const prosody = MOOD_PROSODY[mood] || MOOD_PROSODY.cheerful;
+  const voiceName = process.env.SILICONFLOW_TTS_VOICE || 'FunAudioLLM/CosyVoice2-0.5B:bella';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const resp = await fetch('https://api.siliconflow.cn/v1/audio/speech', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'FunAudioLLM/CosyVoice2-0.5B',
+        input: text,
+        voice: voiceName,
+        response_format: 'mp3',
+        speed: prosody.cosySpeed,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const arr = await resp.arrayBuffer();
+    return arr.byteLength > 300 ? Buffer.from(arr) : null;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+async function synthesizeNaturalMp3(text, lang, mood) {
   const fishBuf = await synthesizeFishAudio(text);
   if (fishBuf) return fishBuf;
 
-  // 2. Cohesive single-pass Edge Multilingual Neural synthesis (zero choppy splices or pitch buzz)
+  const cosyBuf = await synthesizeCosyVoice2(text, lang, mood);
+  if (cosyBuf) return cosyBuf;
+
   const prosody = MOOD_PROSODY[mood] || MOOD_PROSODY.cheerful;
   let lastErr = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const tts = new MsEdgeTTS();
-      await tts.setMetadata(UNIFIED_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text, prosody);
+      await tts.setMetadata(UNIFIED_EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(text, { pitch: prosody.pitch, rate: prosody.rate });
       const chunks = [];
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('TTS timeout')), 7500);
@@ -200,7 +234,7 @@ export async function handleTtsRequest(req, res) {
   }
 
   try {
-    const mp3 = await synthesizeNaturalUnifiedMp3(text, mood);
+    const mp3 = await synthesizeNaturalMp3(text, lang, mood);
     if (audioCache.size >= MAX_CACHE) {
       const firstKey = audioCache.keys().next().value;
       if (firstKey) audioCache.delete(firstKey);

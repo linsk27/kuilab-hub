@@ -5,10 +5,10 @@
  */
 
 const LANG_VOICE_CLIPS: Record<string, string> = {
-  zh: '/audio/hello-zh.mp3?v=5',
-  en: '/audio/hello-en.mp3?v=5',
-  ja: '/audio/hello-ja.mp3?v=5',
-  fr: '/audio/hello-fr.mp3?v=5',
+  zh: '/audio/hello-zh.mp3?v=6',
+  en: '/audio/hello-en.mp3?v=6',
+  ja: '/audio/hello-ja.mp3?v=6',
+  fr: '/audio/hello-fr.mp3?v=6',
 };
 
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
@@ -35,9 +35,11 @@ class SoundEngine {
   private ttsAbort: AbortController | null = null;
   private activeObjectUrl: string | null = null;
   private onSpeakState: ((speaking: boolean) => void) | null = null;
+  private onStreamPhase: ((phase: 'idle' | 'synthesizing' | 'speaking') => void) | null = null;
   private speakSessionId = 0;
   private speakQueue: { promise: Promise<Blob | null>; text: string; lang: string }[] = [];
   private isDrainingQueue = false;
+  private streamSealed = true;
 
   private getPlayer(): HTMLAudioElement | null {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
@@ -228,6 +230,7 @@ class SoundEngine {
     this.speakSessionId += 1;
     this.speakQueue = [];
     this.isDrainingQueue = false;
+    this.streamSealed = true;
     if (this.ttsAbort) {
       this.ttsAbort.abort();
       this.ttsAbort = null;
@@ -258,18 +261,36 @@ class SoundEngine {
       this.onSpeakState = null;
       cb(false);
     }
+    if (this.onStreamPhase) {
+      const cb = this.onStreamPhase;
+      this.onStreamPhase = null;
+      cb('idle');
+    }
   }
 
-  /** Begin a new sentence-streaming voice session (clears prior speech) */
-  public beginSpeakStream(onStateChange?: (speaking: boolean) => void) {
+  /** Begin a new sentence-streaming voice session — stays active continuously until endSpeakStream + last audio ends */
+  public beginSpeakStream(onPhaseChange?: (phase: 'idle' | 'synthesizing' | 'speaking') => void) {
     this.stopSpeaking();
-    this.onSpeakState = onStateChange || null;
+    this.streamSealed = false;
+    this.onStreamPhase = onPhaseChange || null;
+    this.onStreamPhase?.('synthesizing');
     return this.speakSessionId;
+  }
+
+  /** Seal the current sentence stream so it transitions to 'idle' once all queued audio finishes */
+  public endSpeakStream(sessionId: number) {
+    if (sessionId !== this.speakSessionId) return;
+    this.streamSealed = true;
+    if (!this.isDrainingQueue && this.speakQueue.length === 0) {
+      const cb = this.onStreamPhase;
+      this.onStreamPhase = null;
+      cb?.('idle');
+    }
   }
 
   /**
    * Prefetch /api/tts for a single sentence immediately in parallel while the LLM keeps streaming,
-   * and play sentences back-to-back seamlessly as soon as the very first sentence arrives!
+   * and play sentences back-to-back seamlessly without ever dropping back to 'idle' in between!
    */
   public enqueueSpeakSentence(
     sessionId: number,
@@ -302,10 +323,14 @@ class SoundEngine {
   private async drainSpeakQueue(sessionId: number) {
     this.isDrainingQueue = true;
     const player = this.getPlayer();
+    let hasStartedSpeaking = false;
 
     while (this.speakQueue.length > 0 && sessionId === this.speakSessionId) {
       const item = this.speakQueue.shift();
       if (!item) break;
+      if (!hasStartedSpeaking) {
+        this.onStreamPhase?.('synthesizing');
+      }
       const blob = await item.promise;
       if (sessionId !== this.speakSessionId) break;
 
@@ -325,7 +350,8 @@ class SoundEngine {
           player.src = url;
           player.onended = done;
           player.onerror = done;
-          this.onSpeakState?.(true);
+          hasStartedSpeaking = true;
+          this.onStreamPhase?.('speaking');
           const p = player.play();
           if (p && typeof p.catch === 'function') {
             p.catch(done);
@@ -336,7 +362,11 @@ class SoundEngine {
 
     if (sessionId === this.speakSessionId) {
       this.isDrainingQueue = false;
-      this.onSpeakState?.(false);
+      if (this.streamSealed) {
+        const cb = this.onStreamPhase;
+        this.onStreamPhase = null;
+        cb?.('idle');
+      }
     }
   }
 

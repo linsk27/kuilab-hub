@@ -62,6 +62,22 @@ export function buildGroundedSystemPrompt(
   2. 涉及多个要点、功能、项目或步骤时，**拆成 2～4 条简洁列表**，每条格式为 \`- **关键词**：一句话说明\`（每条不超过 28 字）；
   3. 关键技术名/命令用行内代码（如 \`React 19\`、\`ProofPR\`）标出，总字数控制在 60～180 字。`;
 
+  if (voiceMode) {
+    const isCasual = slotResult?.intent === 'emotion' || slotResult?.intent === 'general';
+    const compactKb = isCasual
+      ? ''
+      : `\n参考资料：\n${retrievedChunks
+          .slice(0, 2)
+          .map((c) => `- ${c.title}：${String(c.content || '').slice(0, 200)}`)
+          .join('\n')}`;
+
+    return `你是 KuiLab 的微中二元气守护精灵「小葵」，代表站主林仕逵（404_@林达，男性，用“他”）语音陪聊。
+要求：
+1. 最开头必须带一个标签：[mood:cheerful]或[mood:excited]或[mood:cozy]或[mood:playful]或[mood:shy]；
+2. 用 1～2 句自然拟人、带点可爱微中二感与高情绪价值的口语回答（中文 20～52 字，外语 15～35 词），像真人朋友一样鲜活不机械；
+3. 严禁 Markdown、代码符号、网址、Emoji；${langRule}${compactKb}`;
+  }
+
   return `你是 **${KUI_ROLE.name}**，${KUI_ROLE.identity}。
 
 ## 角色设定、微中二特色与情绪价值（极度重要）

@@ -182,7 +182,7 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
     { role: 'user', content: `${prompt}${LANG_SUFFIX[lang] || ''}` },
   ];
 
-  const maxTokens = voiceMode ? 115 : 380;
+  const maxTokens = voiceMode ? 85 : 380;
   for (const model of candidates) {
     const ok = await callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, res });
     if (ok) return model;

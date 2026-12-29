@@ -130,6 +130,7 @@ export default function App() {
   const voiceHistoryRef = useRef<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceStreamPhase, setVoiceStreamPhase] = useState<'idle' | 'synthesizing' | 'speaking'>('idle');
 
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
@@ -180,6 +181,7 @@ export default function App() {
     voiceAbortRef.current?.abort();
     sfx.stopSpeaking();
     setSpeakingTurnId(null);
+    setVoiceStreamPhase('idle');
     setVoiceBusy(false);
   }, []);
 
@@ -198,8 +200,8 @@ export default function App() {
       let replyText = '';
       let sentenceBuf = '';
       let replyMood: VoiceMood = 'cheerful';
-      const voiceSessionId = sfx.beginSpeakStream((isSpk) => {
-        setSpeakingTurnId(isSpk ? `voice-${voiceSessionId}` : null);
+      const voiceSessionId = sfx.beginSpeakStream((phase) => {
+        setVoiceStreamPhase(phase);
       });
 
       const flushCompleteSentences = (force = false) => {
@@ -291,6 +293,7 @@ export default function App() {
         }
 
         flushCompleteSentences(true);
+        sfx.endSpeakStream(voiceSessionId);
         const cleanReply = replyText.trim();
         if (cleanReply) {
           voiceHistoryRef.current = [
@@ -300,6 +303,7 @@ export default function App() {
           ];
         }
       } catch (err) {
+        sfx.endSpeakStream(voiceSessionId);
         if ((err as Error)?.name !== 'AbortError') {
           emitIslandPulse(lang === 'zh' ? '回复超时，再试一次吧' : 'Reply timeout', 'VOICE');
         }
@@ -320,9 +324,9 @@ export default function App() {
 
   const effectiveCoreState: CoreState = listening
     ? 'listening'
-    : speakingTurnId
+    : voiceStreamPhase === 'speaking' || Boolean(speakingTurnId)
       ? 'speaking'
-      : transcribing || voiceBusy
+      : transcribing || voiceBusy || voiceStreamPhase === 'synthesizing'
         ? 'thinking'
         : coreState;
 
@@ -815,7 +819,7 @@ export default function App() {
         micLevelRef={micLevelRef}
         inChat={inChat}
         onToggleMic={() => {
-          if (voiceBusy) {
+          if (voiceBusy || voiceStreamPhase !== 'idle') {
             handleStopSpeaking();
             cancelAllVoice();
             return;
