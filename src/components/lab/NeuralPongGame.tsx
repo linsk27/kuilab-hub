@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Pause, Play, RotateCcw } from 'lucide-react';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type { LangCode, ThemeMode } from '../../types/kui';
+import { sfx } from '../../utils/sfx';
 
 type Difficulty = 'easy' | 'pro' | 'insane';
 
@@ -182,7 +183,7 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
         cfgRef.current;
       const isLight = th === 'light';
 
-      const bgColor = isLight ? '#f4f5f7' : '#1e2026';
+      const bgColor = isLight ? '#f4f5f7' : '#2d3038';
       const fgColor = isLight ? '#18181b' : '#f4f5f7';
       const midColor = isLight ? 'rgba(24,24,27,0.22)' : 'rgba(244,245,247,0.26)';
       const rayColor = isLight ? 'rgba(24,24,27,0.34)' : 'rgba(244,245,247,0.36)';
@@ -219,9 +220,11 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
         if (g.by - BALL_R < 0) {
           g.by = BALL_R;
           g.vy = Math.abs(g.vy);
+          sfx.pongHit(true);
         } else if (g.by + BALL_R > H) {
           g.by = H - BALL_R;
           g.vy = -Math.abs(g.vy);
+          sfx.pongHit(true);
         }
 
         // Player paddle collision
@@ -241,6 +244,7 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
           g.rally += 1;
           g.best = Math.max(g.best, g.rally);
           g.aiNoise = (Math.random() - 0.5) * 2;
+          sfx.pongHit(false);
           spawnSparks(g.bx, g.by, 1);
           setScore({
             player: g.playerScore,
@@ -266,6 +270,7 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
           g.vy = Math.sin(angle) * speed;
           g.rally += 1;
           g.best = Math.max(g.best, g.rally);
+          sfx.pongHit(false);
           spawnSparks(g.bx, g.by, -1);
           setScore({
             player: g.playerScore,

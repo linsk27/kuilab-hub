@@ -13,6 +13,8 @@ import {
   Sun,
   Terminal,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { AmbientBackground, type AmbientMode } from './components/AmbientBackground';
@@ -35,6 +37,7 @@ import { ScrambleText } from './components/ScrambleText';
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
 import { TRANSLATIONS } from './i18n/translations';
 import { useKuiAgent } from './hooks/useKuiAgent';
+import { sfx } from './utils/sfx';
 import type { AgentAction, ArticleItem, LangCode, PageRoute, ThemeMode } from './types/kui';
 
 function isValidLang(v: string | null): v is LangCode {
@@ -97,7 +100,8 @@ export default function App() {
       : ''
   );
   const t = TRANSLATIONS[lang];
-  const [ambientMode, setAmbientMode] = useState<AmbientMode>('grid');
+  const [ambientMode, setAmbientMode] = useState<AmbientMode>('life');
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
   const [showMeGuide, setShowMeGuide] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     return window.sessionStorage.getItem('kui-me-guided') !== '1';
@@ -279,6 +283,7 @@ export default function App() {
     setPaletteOpen(true);
   }, []);
   const handleToggleTheme = useCallback(() => {
+    sfx.tick(580, 0.03);
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       emitIslandPulse(
@@ -289,12 +294,21 @@ export default function App() {
     });
   }, [t.header.themeDarkToast, t.header.themeLightToast]);
   const handleCycleAmbient = useCallback(() => {
+    sfx.tick(660, 0.028);
     setAmbientMode((m) => {
-      const next = m === 'grid' ? 'life' : m === 'life' ? 'dots' : 'grid';
+      const next = m === 'life' ? 'grid' : m === 'grid' ? 'dots' : 'life';
       emitIslandPulse(`${t.header.bgToastPrefix} · ${next.toUpperCase()}`, 'BG');
       return next;
     });
   }, [t.header.bgToastPrefix]);
+  const handleToggleSfx = useCallback(() => {
+    setSfxEnabled((prev) => {
+      const next = !prev;
+      sfx.setEnabled(next);
+      emitIslandPulse(next ? t.header.sfxOnToast : t.header.sfxOffToast, 'SFX');
+      return next;
+    });
+  }, [t.header.sfxOffToast, t.header.sfxOnToast]);
 
   const dismissMeGuide = useCallback(() => {
     setShowMeGuide(false);
@@ -377,7 +391,7 @@ export default function App() {
             />
           </div>
 
-          <div className="font-mono-ui flex items-center justify-end gap-2 text-[11px] text-[var(--text-3)]">
+          <div className="font-mono-ui flex items-center justify-end gap-1.5 text-[11px] text-[var(--text-3)] sm:gap-2">
             <button
               type="button"
               onClick={handleCycleAmbient}
@@ -392,6 +406,19 @@ export default function App() {
                 <Sparkles className="h-3 w-3" />
               )}
               <span>{ambientMode}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSfx}
+              title={sfxEnabled ? t.header.sfxOnTitle : t.header.sfxOffTitle}
+              aria-label={sfxEnabled ? t.header.sfxOnTitle : t.header.sfxOffTitle}
+              className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border transition ${
+                sfxEnabled
+                  ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                  : 'border-[var(--border)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+              }`}
+            >
+              {sfxEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
             </button>
             <button
               type="button"
@@ -475,55 +502,59 @@ export default function App() {
                     const isMe = item.key === 'me';
                     const highlightMe = isMe && showMeGuide;
                     return (
-                      <div key={item.key} className="relative">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            dismissMeGuide();
-                            ask(item.prompt);
-                          }}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
-                            highlightMe
-                              ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] shadow-sm'
-                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                          <span>{item.label}</span>
-                          {item.sub && (
-                            <span className="font-mono-ui text-[10px] opacity-70">
-                              · {item.sub}
-                            </span>
-                          )}
-                          {highlightMe && (
-                            <span className="relative ml-0.5 flex h-1.5 w-1.5">
-                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--invert-text)] opacity-75" />
-                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--invert-text)]" />
-                            </span>
-                          )}
-                        </button>
-
-                        {highlightMe && (
-                          <motion.div
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: [0, 3, 0] }}
-                            transition={{
-                              opacity: { duration: 0.3, delay: 0.2 },
-                              y: { duration: 1.9, repeat: Infinity, ease: 'easeInOut' },
-                            }}
-                            onClick={() => {
-                              dismissMeGuide();
-                              ask(item.prompt);
-                            }}
-                            className="font-mono-ui absolute left-1 top-full z-20 mt-2 flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--surface-solid)] px-2.5 py-0.5 text-[10px] text-[var(--text)] shadow-md"
-                          >
-                            <span>{t.meGuide}</span>
-                          </motion.div>
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          sfx.tick(720, 0.03);
+                          dismissMeGuide();
+                          ask(item.prompt);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                          highlightMe
+                            ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] ring-2 ring-[var(--text)]/15 ring-offset-2 ring-offset-[var(--bg)]'
+                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span>{item.label}</span>
+                        {item.sub && (
+                          <span className="font-mono-ui text-[10px] opacity-70">
+                            · {item.sub}
+                          </span>
                         )}
-                      </div>
+                        {highlightMe && (
+                          <span className="relative ml-0.5 flex h-1.5 w-1.5">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--invert-text)] opacity-75" />
+                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--invert-text)]" />
+                          </span>
+                        )}
+                      </button>
                     );
                   })}
                 </div>
+
+                {/* Borderless Editorial Hairline Whisper Cue (no chunky floating pill) */}
+                {showMeGuide && (
+                  <motion.button
+                    type="button"
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.32, delay: 0.16 }}
+                    onClick={() => {
+                      sfx.tick(720, 0.03);
+                      dismissMeGuide();
+                      ask(t.mePrompt);
+                    }}
+                    className="font-mono-ui group mt-2.5 flex cursor-pointer items-center gap-2 pl-3 text-[11px] tracking-wide text-[var(--text-3)] transition-colors hover:text-[var(--text)]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-2.5 -translate-y-1 rounded-bl-[4px] border-b border-l border-[var(--border-strong)] transition-colors group-hover:border-[var(--text)]"
+                    />
+                    <span>{t.meGuide}</span>
+                  </motion.button>
+                )}
               </div>
 
               {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}

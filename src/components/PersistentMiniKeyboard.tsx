@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, Minus } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode } from '../types/kui';
+import { sfx } from '../utils/sfx';
 import { SlidingNumber } from './ui/SlidingNumber';
 
 interface MiniKey {
@@ -139,6 +140,8 @@ const PersistentMiniKeyboardInner: React.FC<{ lang?: LangCode }> = ({ lang = 'zh
     const meta = CODE_TO_KEY.get(code);
     const colCenter = meta ? meta.colCenter : 0.5;
     const rowIdx = meta ? meta.rowIdx : 1.5;
+
+    sfx.keyThock(colCenter - 0.5);
 
     // 1. Directional mechanical chassis recoil
     const ry = (colCenter - 0.5) * 7.5;

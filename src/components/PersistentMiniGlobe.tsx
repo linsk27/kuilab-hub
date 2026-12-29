@@ -3,6 +3,7 @@ import createGlobe from 'cobe';
 import { AnimatePresence, motion } from 'framer-motion';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode, ThemeMode } from '../types/kui';
+import { sfx } from '../utils/sfx';
 import { emitIslandPulse } from './ui/DynamicIsland';
 
 interface CountryOrbitItem {
@@ -160,10 +161,10 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
         dark: isDark ? 1 : 0,
         diffuse: 1.2,
         mapSamples: isMobile ? 4500 : 8000,
-        mapBrightness: isDark ? 6.8 : 5.4,
-        baseColor: isDark ? [0.24, 0.26, 0.31] : [0.93, 0.94, 0.96],
-        markerColor: isDark ? [0.98, 0.98, 0.99] : [0.09, 0.09, 0.11],
-        glowColor: isDark ? [0.28, 0.3, 0.36] : [0.9, 0.91, 0.94],
+        mapBrightness: isDark ? 7.2 : 5.4,
+        baseColor: isDark ? [0.34, 0.36, 0.42] : [0.93, 0.94, 0.96],
+        markerColor: isDark ? [0.99, 0.99, 1] : [0.09, 0.09, 0.11],
+        glowColor: isDark ? [0.42, 0.45, 0.52] : [0.9, 0.91, 0.94],
         arcColor: isDark ? [0.88, 0.9, 0.95] : [0.18, 0.2, 0.24],
         arcWidth: 0.45,
         arcHeight: 0.24,
@@ -245,6 +246,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   };
 
   const selectLanguage = (next: LangCode) => {
+    sfx.tick(760, 0.032);
     onChangeLang(next);
     emitIslandPulse(TRANSLATIONS[next].islandSwitched, next.toUpperCase());
     if (isMobile) {

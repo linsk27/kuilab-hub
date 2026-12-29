@@ -9,6 +9,7 @@ import {
 import { Briefcase, Gamepad2, Globe, Sparkles, User } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode, PageRoute } from '../types/kui';
+import { sfx } from '../utils/sfx';
 
 interface FloatingDockProps {
   route: PageRoute;
@@ -46,42 +47,38 @@ const MagneticDockButton: React.FC<{
   const liftSync = useTransform(distance, [-110, 0, 110], [0, -6, 0]);
   const y = useSpring(liftSync, { mass: 0.14, stiffness: 260, damping: 18 });
 
-  if (isTouch) {
-    return (
-      <button
-        type="button"
-        onClick={() => onNavigate(item.id)}
-        title={item.label}
-        aria-label={item.label}
-        className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90 ${
-          active
-            ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
-            : 'text-[var(--text-2)] active:bg-[var(--surface-hover)]'
-        }`}
-      >
-        <Icon className="h-[18px] w-[18px]" />
-      </button>
-    );
-  }
-
   return (
     <motion.button
       ref={ref}
       type="button"
-      style={{ width: size, height: size, y }}
+      style={isTouch ? undefined : { width: size, height: size, y }}
       whileTap={{ scale: 0.92 }}
-      onClick={() => onNavigate(item.id)}
+      onClick={() => {
+        sfx.tick(680, 0.028);
+        onNavigate(item.id);
+      }}
       title={item.label}
-      className={`group relative flex cursor-pointer items-center justify-center rounded-full transition-colors ${
-        active
-          ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
-          : 'text-[var(--text-2)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-      }`}
+      aria-label={item.label}
+      className={
+        isTouch
+          ? `flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              active
+                ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                : 'text-[var(--text-2)] active:bg-[var(--surface-hover)]'
+            }`
+          : `group relative flex cursor-pointer items-center justify-center rounded-full transition-colors ${
+              active
+                ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                : 'text-[var(--text-2)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+            }`
+      }
     >
-      <Icon className="h-4 w-4" />
-      <span className="font-mono-ui pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-solid)] px-2 py-0.5 text-[10px] text-[var(--text)] opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
-        {item.label}
-      </span>
+      <Icon className={isTouch ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
+      {!isTouch && (
+        <span className="font-mono-ui pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-solid)] px-2 py-0.5 text-[10px] text-[var(--text)] opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+          {item.label}
+        </span>
+      )}
     </motion.button>
   );
 };

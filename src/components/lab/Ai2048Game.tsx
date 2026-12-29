@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, RotateCcw } from 'lucide-react';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type { LangCode } from '../../types/kui';
+import { sfx } from '../../utils/sfx';
 import { SlidingNumber } from '../ui/SlidingNumber';
 
 type Board = number[][];
@@ -216,6 +217,7 @@ export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
     setBoard((prev) => {
       const res = moveBoard(prev, dir);
       if (!res.moved) return prev;
+      sfx.tileMerge(res.gained);
       setScore((s) => {
         const next = s + res.gained;
         setBest((b) => Math.max(b, next));

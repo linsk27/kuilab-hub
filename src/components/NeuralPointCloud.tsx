@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CloudForm, CoreState, ThemeMode } from '../types/kui';
+import { sfx } from '../utils/sfx';
 
 interface NeuralPointCloudProps {
   src?: string;
@@ -511,6 +512,7 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
       y: ((e.clientY - rect.top) / rect.height) * size,
       t: 0,
     };
+    sfx.morphChime();
     setForm((prev) => {
       const idx = FORMS.findIndex((f) => f.id === prev);
       return FORMS[(idx + 1) % FORMS.length].id;

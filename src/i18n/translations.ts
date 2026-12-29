@@ -33,6 +33,10 @@ export interface TranslationPack {
     themeLightToast: string;
     bgToastPrefix: string;
     openOriginal: string;
+    sfxOnTitle: string;
+    sfxOffTitle: string;
+    sfxOnToast: string;
+    sfxOffToast: string;
   };
   dock: { home: string; sites: string; work: string; play: string; about: string };
   sites: {
@@ -223,9 +227,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
     projectsPrompt: '展示代表性 AI 项目',
     sitesLabel: 'Sites',
     sitesPrompt: '展示聚合的线上站点合集',
-    meGuide: '↑ 首次进站，点此查看简介与简历',
+    meGuide: '首次进站 · 查看简介与简历',
     header: {
-      bgTitle: '切换底层交互背景（脉冲网格 / 生命演化 / 点阵）',
+      bgTitle: '切换底层交互背景（生命演化 / 脉冲网格 / 点阵）',
       cmdTitle: '⌘K 命令面板 / 终端',
       toLightTitle: '切换纯白模式',
       toDarkTitle: '切换深灰模式',
@@ -233,6 +237,10 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       themeLightToast: '纯白模式',
       bgToastPrefix: '背景',
       openOriginal: '原站',
+      sfxOnTitle: '关闭交互音效',
+      sfxOffTitle: '开启交互音效（键盘 / 点阵 / 游戏）',
+      sfxOnToast: '交互音效已开启',
+      sfxOffToast: '交互音效已静音',
     },
     dock: { home: 'Core', sites: 'Sites', work: 'Work', play: 'Play', about: 'About' },
     sites: {
@@ -427,9 +435,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
     projectsPrompt: 'Show flagship AI projects',
     sitesLabel: 'Sites',
     sitesPrompt: 'Show live deployed sites',
-    meGuide: '↑ Start here for bio & resume',
+    meGuide: 'Start here · bio & resume',
     header: {
-      bgTitle: 'Switch ambient canvas (Grid / Life / Dots)',
+      bgTitle: 'Switch ambient canvas (Life / Grid / Dots)',
       cmdTitle: '⌘K Command Palette / Shell',
       toLightTitle: 'Switch to Light Mode',
       toDarkTitle: 'Switch to Dark Mode',
@@ -437,6 +445,10 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       themeLightToast: 'Pure White Mode',
       bgToastPrefix: 'BG',
       openOriginal: 'Open Site',
+      sfxOnTitle: 'Mute interaction SFX',
+      sfxOffTitle: 'Enable tactile SFX (keyboard / cloud / games)',
+      sfxOnToast: 'Tactile SFX On',
+      sfxOffToast: 'SFX Muted',
     },
     dock: { home: 'Core', sites: 'Sites', work: 'Work', play: 'Play', about: 'About' },
     sites: {
@@ -659,9 +671,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
     projectsPrompt: '代表的な AI プロジェクトを見せて',
     sitesLabel: 'Sites',
     sitesPrompt: '公開中のサイト一覧を見せて',
-    meGuide: '↑ ここから自己紹介と履歴書を見る',
+    meGuide: 'はじめての方 · 自己紹介と履歴書',
     header: {
-      bgTitle: '背景モード切替（グリッド / ライフゲーム / ドット）',
+      bgTitle: '背景モード切替（ライフゲーム / グリッド / ドット）',
       cmdTitle: '⌘K コマンドパレット / 端末',
       toLightTitle: 'ライトモードに切替',
       toDarkTitle: 'ダークモードに切替',
@@ -669,6 +681,10 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       themeLightToast: 'ホワイトモード',
       bgToastPrefix: '背景',
       openOriginal: '元サイト',
+      sfxOnTitle: '効果音をミュート',
+      sfxOffTitle: 'インタラクション効果音をオン',
+      sfxOnToast: '効果音オン',
+      sfxOffToast: '効果音ミュート',
     },
     dock: { home: 'ホーム', sites: 'サイト', work: '作品', play: '遊ぶ', about: '紹介' },
     sites: {
@@ -891,9 +907,9 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
     projectsPrompt: 'Montre les projets IA principaux',
     sitesLabel: 'Sites',
     sitesPrompt: 'Montre les sites en ligne',
-    meGuide: '↑ Voir le profil et le CV ici',
+    meGuide: 'Commencer ici · profil et CV',
     header: {
-      bgTitle: 'Changer le fond interactif (Grille / Vie / Points)',
+      bgTitle: 'Changer le fond interactif (Vie / Grille / Points)',
       cmdTitle: '⌘K Palette de commandes / Terminal',
       toLightTitle: 'Passer en mode clair',
       toDarkTitle: 'Passer en mode sombre',
@@ -901,6 +917,10 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       themeLightToast: 'Mode Blanc Pur',
       bgToastPrefix: 'Fond',
       openOriginal: 'Site original',
+      sfxOnTitle: 'Couper les sons d’interface',
+      sfxOffTitle: 'Activer les effets sonores',
+      sfxOnToast: 'Sons activés',
+      sfxOffToast: 'Sons coupés',
     },
     dock: { home: 'Accueil', sites: 'Sites', work: 'Projets', play: 'Jeux', about: 'À propos' },
     sites: {

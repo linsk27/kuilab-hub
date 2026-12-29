@@ -1,6 +1,6 @@
 /**
  * Ultra-subtle Web Audio API micro-SFX & ambient Lo-Fi vinyl synthesizer.
- * Zero external audio files, zero 404s, respects mute toggle, never blocks UI clicks.
+ * Zero external audio files, zero 404s, opt-in by default (never creates AudioContext until user toggles ON).
  */
 
 class SoundEngine {
@@ -29,53 +29,140 @@ class SoundEngine {
     }
   }
 
-  public tick(freq = 640, duration = 0.032) {
+  public setEnabled(on: boolean) {
+    this.enabled = on;
+    if (on) {
+      this.confirmOn();
+    } else {
+      this.stopVinyl();
+    }
+  }
+
+  /** Crisp ascending harmonic chime when user enables sound */
+  public confirmOn() {
     if (!this.enabled) return;
-    window.setTimeout(() => {
-      try {
-        const ctx = this.ensureContext();
-        if (!ctx) return;
-        const now = ctx.currentTime;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.62, now + duration);
-        gain.gain.setValueAtTime(0.045, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.frequency.setValueAtTime(freq, now + i * 0.042);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.042);
+        gain.gain.linearRampToValueAtTime(0.05, now + i * 0.042 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.042 + 0.14);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + duration + 0.01);
-      } catch {
-        // Ignore unavailable audio hardware
-      }
-    }, 0);
+        osc.start(now + i * 0.042);
+        osc.stop(now + i * 0.042 + 0.15);
+      });
+    } catch {
+      // Ignore unavailable audio hardware
+    }
   }
 
+  /** Minimal crisp UI click for tabs, toggles, and globe switcher */
+  public tick(freq = 640, duration = 0.032) {
+    if (!this.enabled) return;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.62, now + duration);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.01);
+    } catch {
+      // Ignore unavailable audio hardware
+    }
+  }
+
+  /** Creamy tactile mechanical switch "thock" for PersistentMiniKeyboard */
+  public keyThock(pitchJitter = 0) {
+    if (!this.enabled) return;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const base = 185 + pitchJitter * 24;
+
+      // Low resonant keycap body thock
+      const body = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(base, now);
+      body.frequency.exponentialRampToValueAtTime(72, now + 0.038);
+      bodyGain.gain.setValueAtTime(0.095, now);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+      body.connect(bodyGain);
+      bodyGain.connect(ctx.destination);
+      body.start(now);
+      body.stop(now + 0.046);
+
+      // Subtle crisp switch top-click transient
+      const click = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      click.type = 'sine';
+      click.frequency.setValueAtTime(1450 + pitchJitter * 140, now);
+      click.frequency.exponentialRampToValueAtTime(420, now + 0.012);
+      clickGain.gain.setValueAtTime(0.03, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+      click.connect(clickGain);
+      clickGain.connect(ctx.destination);
+      click.start(now);
+      click.stop(now + 0.018);
+    } catch {
+      // Ignore unavailable audio hardware
+    }
+  }
+
+  /** Airy harmonic shimmer when morphing the 3D point cloud */
   public morphChime() {
     if (!this.enabled) return;
-    window.setTimeout(() => {
-      try {
-        const ctx = this.ensureContext();
-        if (!ctx) return;
-        const now = ctx.currentTime;
-        [392, 523.25].forEach((f, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(f, now + idx * 0.045);
-          gain.gain.setValueAtTime(0.032, now + idx * 0.045);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.045 + 0.14);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + idx * 0.045);
-          osc.stop(now + idx * 0.045 + 0.16);
-        });
-      } catch {
-        // Ignore unavailable audio hardware
-      }
-    }, 0);
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [392, 523.25, 659.25].forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + idx * 0.036);
+        gain.gain.setValueAtTime(0.042, now + idx * 0.036);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.036 + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.036);
+        osc.stop(now + idx * 0.036 + 0.18);
+      });
+    } catch {
+      // Ignore unavailable audio hardware
+    }
+  }
+
+  /** Musical pop for 2048 slide / merge */
+  public tileMerge(gained: number) {
+    if (!this.enabled) return;
+    const freq =
+      gained > 0
+        ? Math.min(880, 320 + Math.log2(Math.max(2, gained)) * 58)
+        : 240;
+    this.tick(freq, gained > 0 ? 0.055 : 0.024);
+  }
+
+  /** Crisp retro-minimal bounce ping for Neural Pong */
+  public pongHit(isWall = false) {
+    if (!this.enabled) return;
+    this.tick(isWall ? 340 : 540, isWall ? 0.025 : 0.042);
   }
 
   public startVinyl(trackIndex: number) {

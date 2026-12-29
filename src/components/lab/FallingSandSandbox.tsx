@@ -181,7 +181,7 @@ export const FallingSandSandbox: React.FC<{ theme: ThemeMode; lang: LangCode }> 
       stepPhysics();
 
       const isLight = cfgRef.current.theme === 'light';
-      const bg = isLight ? '#f4f5f7' : '#1e2026';
+      const bg = isLight ? '#f4f5f7' : '#2d3038';
       const sandShades = isLight
         ? ['#18181b', '#2b2d34', '#3f424c', '#525663']
         : ['#f7f8fa', '#e1e4eb', '#c6cbd6', '#aeb4c2'];

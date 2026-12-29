@@ -227,7 +227,7 @@ const AmbientBackgroundInner: React.FC<AmbientBackgroundProps> = ({
           lifeAccum = 0;
           stepLife();
           ctx.clearRect(0, 0, width, height);
-          ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.075)' : 'rgba(247, 248, 250, 0.085)';
+          ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.075)' : 'rgba(255, 255, 255, 0.11)';
           for (let r = 0; r < lifeRows; r++) {
             const off = r * lifeCols;
             const y = r * LIFE_CELL + 4;
@@ -244,7 +244,7 @@ const AmbientBackgroundInner: React.FC<AmbientBackgroundProps> = ({
     if (mode === 'life') {
       const isLight = theme === 'light';
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.075)' : 'rgba(247, 248, 250, 0.085)';
+      ctx.fillStyle = isLight ? 'rgba(24, 24, 27, 0.075)' : 'rgba(255, 255, 255, 0.11)';
       for (let r = 0; r < lifeRows; r++) {
         const off = r * lifeCols;
         const y = r * LIFE_CELL + 4;
