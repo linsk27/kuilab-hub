@@ -112,7 +112,7 @@ const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigat
   ];
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 sm:bottom-5">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:fixed md:bottom-5">
       <nav
         aria-label="Primary navigation"
         onMouseMove={isTouch ? undefined : (e) => mouseX.set(e.pageX)}

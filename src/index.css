@@ -61,6 +61,27 @@
   display: none;
 }
 
+/* Mobile App-Shell: locks outer viewport to 100dvh strictly above mobile browser bars
+   so bottom Dock and Mini Globe NEVER drop or get occluded when switching tabs. */
+@media (max-width: 767px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .kui-mobile-shell {
+    position: fixed;
+    inset: 0;
+    height: 100vh;
+    height: 100svh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
 .font-mono-ui {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }

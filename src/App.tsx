@@ -110,6 +110,7 @@ export default function App() {
     null
   );
   const spotRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   const handleAgentAction = useCallback((action: AgentAction) => {
     if (action.type === 'set_theme') {
@@ -265,6 +266,8 @@ export default function App() {
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
     window.location.hash = next === 'home' ? '#/' : `#/${next}`;
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   }, []);
 
   const handleOpenPalette = useCallback(() => {
@@ -320,7 +323,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative min-h-screen text-[var(--text)] ${
+      className={`kui-mobile-shell relative text-[var(--text)] md:min-h-screen ${
         ambientMode === 'dots' ? 'bg-dot-matrix' : 'bg-[var(--bg)]'
       }`}
     >
@@ -346,7 +349,7 @@ export default function App() {
       />
 
       {/* Minimal Top Brand + Center Dynamic Island + Compact Utilities */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
         <div className="mx-auto grid h-12 max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-2 px-3.5 sm:grid-cols-3 sm:px-8">
           <div className="flex justify-start">
             <button
@@ -412,7 +415,10 @@ export default function App() {
       </header>
 
       {/* Multi-Page Stage */}
-      <main className="relative">
+      <main
+        ref={mainRef}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain md:overflow-visible"
+      >
         <AnimatePresence mode="wait">
           {route === 'home' && !inChat && (
             <motion.section

@@ -262,10 +262,10 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   return (
     <div
       ref={rootRef}
-      className={`pointer-events-none fixed z-30 select-none ${
+      className={`pointer-events-none z-30 select-none ${
         isMobile
-          ? 'bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-4'
-          : 'bottom-5 right-5'
+          ? 'absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] right-4'
+          : 'fixed bottom-5 right-5'
       }`}
       aria-label="Floating 3D globe language switcher"
     >
