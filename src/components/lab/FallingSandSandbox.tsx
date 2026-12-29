@@ -230,8 +230,8 @@ export const FallingSandSandbox: React.FC<{ theme: ThemeMode; lang: LangCode }> 
   };
 
   return (
-    <div className="kui-panel rounded-2xl p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="kui-panel rounded-2xl p-4 sm:p-6">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4 sm:gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -245,7 +245,7 @@ export const FallingSandSandbox: React.FC<{ theme: ThemeMode; lang: LangCode }> 
               key={m.id}
               type="button"
               onClick={() => setMaterial(m.id)}
-              className={`font-mono-ui cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] transition ${
+              className={`font-mono-ui cursor-pointer rounded-lg border px-3 py-1.5 text-[11px] transition sm:px-2.5 sm:py-1 ${
                 material === m.id
                   ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
                   : 'border-[var(--border)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
@@ -314,6 +314,11 @@ export const FallingSandSandbox: React.FC<{ theme: ThemeMode; lang: LangCode }> 
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
             pointerRef.current.down = true;
             updatePointer(e);
           }}
@@ -321,16 +326,18 @@ export const FallingSandSandbox: React.FC<{ theme: ThemeMode; lang: LangCode }> 
           onPointerUp={() => {
             pointerRef.current.down = false;
           }}
+          onPointerCancel={() => {
+            pointerRef.current.down = false;
+          }}
           onPointerLeave={() => {
             pointerRef.current.down = false;
           }}
-          style={{ width: '100%', aspectRatio: `${W} / ${H}` }}
-          className="block cursor-crosshair touch-none"
+          className="block aspect-[4/3] w-full cursor-crosshair select-none touch-none sm:aspect-[152/80]"
           aria-label="Monochrome Falling Sand Physics Sandbox"
         />
       </div>
 
-      <div className="font-mono-ui mt-3 flex items-center justify-between text-[11px] text-[var(--text-3)]">
+      <div className="font-mono-ui mt-3 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[var(--text-3)] sm:text-[11px]">
         <span>{t.hint}</span>
         <span>CELLULAR PHYSICS · {COLS}×{ROWS}</span>
       </div>

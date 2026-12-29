@@ -347,7 +347,7 @@ export default function App() {
 
       {/* Minimal Top Brand + Center Dynamic Island + Compact Utilities */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
-        <div className="mx-auto grid h-12 max-w-6xl grid-cols-3 items-center px-5 sm:px-8">
+        <div className="mx-auto grid h-12 max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-2 px-3.5 sm:grid-cols-3 sm:px-8">
           <div className="flex justify-start">
             <button
               type="button"
@@ -355,7 +355,7 @@ export default function App() {
                 resetChat();
                 navigate('home');
               }}
-              className="font-mono-ui cursor-pointer text-xs font-medium tracking-[0.22em] text-[var(--text)]"
+              className="font-mono-ui cursor-pointer whitespace-nowrap text-[11px] font-medium tracking-[0.16em] text-[var(--text)] sm:text-xs sm:tracking-[0.22em]"
             >
               KUI LAB
             </button>
@@ -421,7 +421,7 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.24 }}
-              className="mx-auto flex min-h-[calc(100vh-112px)] max-w-5xl flex-col-reverse items-center justify-center gap-10 px-5 pb-16 pt-8 sm:px-8 lg:flex-row lg:justify-between"
+              className="mx-auto flex min-h-[calc(100dvh-112px)] max-w-5xl flex-col-reverse items-center justify-center gap-5 px-4 pb-28 pt-5 sm:gap-8 sm:px-8 lg:flex-row lg:justify-between lg:gap-10 lg:pb-16 lg:pt-8"
             >
               {/* Left: Editorial Wordmark + Sculpted Command Bar + 3 Minimal Inline Pills */}
               <div className="w-full max-w-[460px]">
@@ -431,14 +431,14 @@ export default function App() {
                   <span>{t.heroRole}</span>
                 </div>
 
-                <h1 className="mt-3.5 text-5xl font-bold tracking-[-0.04em] text-[var(--text)] sm:text-[68px] sm:leading-[1.02]">
+                <h1 className="mt-2.5 text-4xl font-bold tracking-[-0.04em] text-[var(--text)] sm:mt-3.5 sm:text-[68px] sm:leading-[1.02]">
                   <ScrambleText text="KUI LAB" />
                 </h1>
 
                 {/* Sculpted Architectural Command Bar */}
                 <form
                   onSubmit={handleHeroSubmit}
-                  className="group relative mt-8 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md"
+                  className="group relative mt-5 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8"
                 >
                   <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
                   <input
@@ -606,7 +606,7 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setPreviewModal(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 backdrop-blur-md sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: 10 }}
@@ -614,7 +614,7 @@ export default function App() {
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-2xl"
+              className="flex h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-2xl sm:h-[84vh]"
             >
               <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-solid)] px-4 py-2.5">
                 <span className="truncate text-sm font-medium text-[var(--text)]">

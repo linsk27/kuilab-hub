@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, RotateCcw } from 'lucide-react';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type { LangCode } from '../../types/kui';
@@ -208,6 +208,7 @@ export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
     right: null,
   });
   const [lastDir, setLastDir] = useState<Dir | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const gameOver = !canMoveAny(board);
 
@@ -275,15 +276,36 @@ export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
   const maxTile = Math.max(...board.flat());
 
   return (
-    <div className="kui-panel rounded-2xl p-5 sm:p-6">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-center">
-        {/* Left: 4x4 Monochrome Board */}
+    <div className="kui-panel rounded-2xl p-4 sm:p-6">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-center md:gap-6">
+        {/* Left: 4x4 Monochrome Board (supports native touch swipe on mobile!) */}
         <div className="md:col-span-7">
-          <div className="mx-auto grid max-w-[380px] grid-cols-4 gap-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-solid)] p-3">
+          <div
+            onTouchStart={(e) => {
+              const t0 = e.touches[0];
+              if (t0) swipeStartRef.current = { x: t0.clientX, y: t0.clientY };
+            }}
+            onTouchEnd={(e) => {
+              const start = swipeStartRef.current;
+              swipeStartRef.current = null;
+              const t1 = e.changedTouches[0];
+              if (!start || !t1) return;
+              const dx = t1.clientX - start.x;
+              const dy = t1.clientY - start.y;
+              if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+              setAiAuto(false);
+              if (Math.abs(dx) > Math.abs(dy)) {
+                applyMove(dx > 0 ? 'right' : 'left');
+              } else {
+                applyMove(dy > 0 ? 'down' : 'up');
+              }
+            }}
+            className="mx-auto grid max-w-[360px] touch-none select-none grid-cols-4 gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-solid)] p-2.5 sm:max-w-[380px] sm:gap-2.5 sm:p-3"
+          >
             {board.flat().map((val, idx) => (
               <div
                 key={idx}
-                className={`font-mono-ui flex aspect-square items-center justify-center rounded-xl border text-xl font-bold transition-all duration-100 sm:text-2xl ${tileTone(
+                className={`font-mono-ui flex aspect-square items-center justify-center rounded-xl border text-lg font-bold transition-all duration-100 sm:text-2xl ${tileTone(
                   val
                 )}`}
               >
@@ -377,7 +399,7 @@ export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
                       setAiAuto(false);
                       applyMove(item.id);
                     }}
-                    className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border py-2 transition ${
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border py-2.5 transition active:scale-95 sm:py-2 ${
                       active
                         ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
                         : 'border-[var(--border)] bg-[var(--surface-solid)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'

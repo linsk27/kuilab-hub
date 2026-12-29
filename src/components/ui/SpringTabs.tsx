@@ -26,7 +26,7 @@ export function SpringTabs<T extends string>({
   size = 'sm',
 }: SpringTabsProps<T>) {
   return (
-    <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+    <div className="no-scrollbar inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
       {items.map((item) => {
         const active = item.id === activeId;
         const Icon = item.icon;
@@ -35,7 +35,7 @@ export function SpringTabs<T extends string>({
             key={item.id}
             type="button"
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg font-medium transition-colors ${
+            className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors ${
               size === 'md' ? 'px-3.5 py-1.5 text-sm font-semibold' : 'px-3 py-1 text-xs'
             } ${active ? 'text-[var(--invert-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}
           >

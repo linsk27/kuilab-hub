@@ -36,9 +36,13 @@ export const SitesPage: React.FC<{ lang: LangCode }> = ({ lang }) => (
     animate={{ opacity: 1, y: 0 }}
     exit={{ opacity: 0, y: -8 }}
     transition={{ duration: 0.24 }}
-    className="mx-auto w-full max-w-6xl px-5 pb-24 pt-3 sm:px-8"
+    className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-2 sm:px-8 sm:pt-3"
   >
-    <LiveSiteViewer initialSiteId="gblog" heightClass="h-[calc(100vh-148px)]" lang={lang} />
+    <LiveSiteViewer
+      initialSiteId="gblog"
+      heightClass="h-[calc(100dvh-156px)] sm:h-[calc(100vh-148px)]"
+      lang={lang}
+    />
   </motion.div>
 );
 
@@ -65,7 +69,7 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-4xl space-y-5 px-5 pb-28 pt-7 sm:px-8"
+      className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-28 pt-5 sm:space-y-5 sm:px-8 sm:pt-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">
@@ -147,7 +151,7 @@ export const WorkPage: React.FC<{
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl px-5 pb-28 pt-8 sm:px-8"
+      className="mx-auto w-full max-w-5xl px-4 pb-28 pt-5 sm:px-8 sm:pt-8"
     >
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <SpringTabs
@@ -191,12 +195,12 @@ export const WorkPage: React.FC<{
           {/* Merged Projects Showcase inside GitHub Tab */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono-ui text-xs font-semibold tracking-wider text-[var(--text)]">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className="font-mono-ui shrink-0 text-xs font-semibold tracking-wider text-[var(--text)]">
                   {t.workTabs.projects.toUpperCase()}
                 </span>
                 {viewMode === 'grid' && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
                     {categories.map((c) => {
                       const active = c === cat;
                       return (
@@ -204,7 +208,7 @@ export const WorkPage: React.FC<{
                           key={c}
                           type="button"
                           onClick={() => setCat(c)}
-                          className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                          className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${
                             active
                               ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
                               : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
@@ -451,7 +455,7 @@ export const AboutPage: React.FC<{
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl space-y-6 px-5 pb-32 pt-8 sm:px-8"
+      className="mx-auto w-full max-w-5xl space-y-5 px-4 pb-32 pt-5 sm:space-y-6 sm:px-8 sm:pt-8"
     >
       <MagneticScrollRuler sections={sections} />
 

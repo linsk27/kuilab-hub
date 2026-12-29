@@ -490,8 +490,7 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
         pointerRef.current.active = false;
       }}
       onClick={handleClick}
-      style={{ width: size, height: size }}
-      className="block max-w-full cursor-pointer select-none bg-transparent"
+      className="block aspect-square w-[min(272px,74vw)] max-w-full cursor-pointer select-none bg-transparent sm:w-[340px] lg:w-[400px]"
       aria-label="Interactive 3D point cloud avatar"
     />
   );

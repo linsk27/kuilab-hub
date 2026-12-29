@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   motion,
   useMotionValue,
@@ -26,9 +26,10 @@ interface DockItemSpec {
 const MagneticDockButton: React.FC<{
   item: DockItemSpec;
   active: boolean;
+  isTouch: boolean;
   mouseX: MotionValue<number>;
   onNavigate: (route: PageRoute) => void;
-}> = ({ item, active, mouseX, onNavigate }) => {
+}> = ({ item, active, isTouch, mouseX, onNavigate }) => {
   const ref = useRef<HTMLButtonElement | null>(null);
   const Icon = item.icon;
 
@@ -38,12 +39,30 @@ const MagneticDockButton: React.FC<{
     return val - (bounds.x + bounds.width / 2);
   });
 
-  // Smooth macOS-style proximity wave magnification (36px -> 50px)
+  // Smooth macOS-style proximity wave magnification on fine pointers (36px -> 50px)
   const sizeSync = useTransform(distance, [-110, 0, 110], [36, 50, 36]);
   const size = useSpring(sizeSync, { mass: 0.14, stiffness: 260, damping: 18 });
 
   const liftSync = useTransform(distance, [-110, 0, 110], [0, -6, 0]);
   const y = useSpring(liftSync, { mass: 0.14, stiffness: 260, damping: 18 });
+
+  if (isTouch) {
+    return (
+      <button
+        type="button"
+        onClick={() => onNavigate(item.id)}
+        title={item.label}
+        aria-label={item.label}
+        className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90 ${
+          active
+            ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+            : 'text-[var(--text-2)] active:bg-[var(--surface-hover)]'
+        }`}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </button>
+    );
+  }
 
   return (
     <motion.button
@@ -69,6 +88,20 @@ const MagneticDockButton: React.FC<{
 
 const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigate }) => {
   const mouseX = useMotionValue(Infinity);
+  const [isTouch, setIsTouch] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)');
+    const sync = () => setIsTouch(mq.matches || window.innerWidth < 640);
+    sync();
+    mq.addEventListener?.('change', sync);
+    window.addEventListener('resize', sync, { passive: true });
+    return () => {
+      mq.removeEventListener?.('change', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
   const t = TRANSLATIONS[lang];
   const localizedItems: DockItemSpec[] = [
     { id: 'home', match: ['home'], label: t.dock.home, icon: Sparkles },
@@ -79,18 +112,21 @@ const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigat
   ];
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(0.875rem,env(safe-area-inset-bottom))] z-40 flex justify-center px-4 sm:bottom-5">
       <nav
         aria-label="Primary navigation"
-        onMouseMove={(e) => mouseX.set(e.pageX)}
-        onMouseLeave={() => mouseX.set(Infinity)}
-        className="kui-glass pointer-events-auto flex h-[50px] items-end gap-1.5 rounded-full px-2.5 pb-1.5"
+        onMouseMove={isTouch ? undefined : (e) => mouseX.set(e.pageX)}
+        onMouseLeave={isTouch ? undefined : () => mouseX.set(Infinity)}
+        className={`kui-glass pointer-events-auto flex items-center rounded-full ${
+          isTouch ? 'h-[52px] gap-1.5 px-2.5' : 'h-[50px] items-end gap-1.5 px-2.5 pb-1.5'
+        }`}
       >
         {localizedItems.map((item) => (
           <MagneticDockButton
             key={item.id}
             item={item}
             active={item.match.includes(route)}
+            isTouch={isTouch}
             mouseX={mouseX}
             onNavigate={onNavigate}
           />

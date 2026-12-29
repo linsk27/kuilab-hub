@@ -43,7 +43,7 @@ export const ProjectCardStack: React.FC<ProjectCardStackProps> = ({
   };
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (Math.abs(info.offset.x) > 85 || Math.abs(info.velocity.x) > 420) {
+    if (Math.abs(info.offset.x) > 65 || Math.abs(info.velocity.x) > 360) {
       rotateNext(info.offset.x >= 0 ? 1 : -1);
     }
   };
@@ -51,8 +51,8 @@ export const ProjectCardStack: React.FC<ProjectCardStackProps> = ({
   const visible = deck.slice(0, 4);
 
   return (
-    <div className="flex flex-col items-center py-4">
-      <div className="relative h-[320px] w-full max-w-[460px]">
+    <div className="flex flex-col items-center py-3 sm:py-4">
+      <div className="relative h-[348px] w-full max-w-[460px] sm:h-[320px]">
         <AnimatePresence initial={false} mode="popLayout">
           {visible.map((p, idx) => {
             const isTop = idx === 0;

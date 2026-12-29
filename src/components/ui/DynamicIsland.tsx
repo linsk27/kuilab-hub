@@ -62,6 +62,15 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   const [pulse, setPulse] = useState<IslandPulse | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [vw, setVw] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     const tick = () => {
@@ -123,14 +132,18 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       ? t.island.aiThinking
       : t.island.aiStreaming;
 
+  const isCompact = vw < 640;
+
   // Deterministic numeric width & radius prevent FLIP recalculation tremors
   const targetWidth = expanded
-    ? 288
+    ? Math.min(288, Math.max(248, vw - 24))
     : isLive
-      ? estimatePulseWidth(liveText, pulse?.tag)
-      : hovered
+      ? Math.min(estimatePulseWidth(liveText, pulse?.tag), Math.max(180, vw - 32))
+      : hovered && !isCompact
         ? 162
-        : 150;
+        : isCompact
+          ? 128
+          : 150;
 
   const targetRadius = expanded ? 20 : 16;
 
@@ -215,7 +228,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                       {lang.toUpperCase()}
                     </span>
                     <span className="font-medium tracking-tight text-[var(--island-text)]">
-                      <SlidingNumber value={clock} />
+                      <SlidingNumber value={isCompact ? clock.slice(0, 5) : clock} />
                     </span>
                   </span>
                 )}

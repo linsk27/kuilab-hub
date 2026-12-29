@@ -9,16 +9,17 @@ interface CountryOrbitItem {
   lang: LangCode;
   shortLabel: string;
   location: [number, number]; // [lat, lng]
-  // Orbital offset relative to the globe center (upper-left quarter arc)
   dx: number;
   dy: number;
+  mobileDx: number;
+  mobileDy: number;
 }
 
 const COUNTRIES: CountryOrbitItem[] = [
-  { lang: 'zh', shortLabel: 'CN · 中文', location: [30.5, 114.3], dx: -4, dy: -94 },
-  { lang: 'en', shortLabel: 'US · EN', location: [37.77, -122.42], dx: -72, dy: -66 },
-  { lang: 'ja', shortLabel: 'JP · 日本語', location: [35.68, 139.65], dx: -108, dy: -22 },
-  { lang: 'fr', shortLabel: 'FR · FR', location: [48.86, 2.35], dx: -106, dy: 24 },
+  { lang: 'zh', shortLabel: 'CN · 中文', location: [30.5, 114.3], dx: -4, dy: -94, mobileDx: -20, mobileDy: -164 },
+  { lang: 'en', shortLabel: 'US · EN', location: [37.77, -122.42], dx: -72, dy: -66, mobileDx: -24, mobileDy: -124 },
+  { lang: 'ja', shortLabel: 'JP · 日本語', location: [35.68, 139.65], dx: -108, dy: -22, mobileDx: -28, mobileDy: -84 },
+  { lang: 'fr', shortLabel: 'FR · FR', location: [48.86, 2.35], dx: -106, dy: 24, mobileDx: -32, mobileDy: -44 },
 ];
 
 const LANG_ORDER: LangCode[] = ['zh', 'en', 'ja', 'fr'];
@@ -50,16 +51,18 @@ interface PersistentMiniGlobeProps {
 }
 
 /**
- * Frameless floating 3D monochrome globe anchored at bottom-right.
- * No card box, no click-to-enlarge modal: simply hover the Earth to fan out
- * 4 orbiting country pills around its upper-left arc, hover a pill to spin & preview,
- * click a pill (or click the globe directly to cycle) to switch site + AI language.
+ * Frameless floating 3D monochrome globe.
+ * - Desktop (>=768px): 132px bare 3D Earth at bottom-right; hover to fan out 4 orbital country pills, click to cycle.
+ * - Mobile (<768px): Compact 60px bare 3D Earth lifted safely above the bottom Dock; tap to toggle language pills cleanly.
  */
 const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   theme,
   lang,
   onChangeLang,
 }) => {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const [hovered, setHovered] = useState(false);
   const [hoverLang, setHoverLang] = useState<LangCode | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -70,8 +73,28 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     fr: '',
   });
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Tap outside on mobile to collapse the language pills
+  useEffect(() => {
+    if (!isMobile || !hovered) return;
+    const onDown = (e: Event) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setHovered(false);
+        setHoverLang(null);
+      }
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [isMobile, hovered]);
 
   const previewLang = hoverLang || lang;
   const activeCountry = COUNTRIES.find((c) => c.lang === previewLang) || COUNTRIES[0];
@@ -90,13 +113,11 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     hoveredRef.current = hovered;
   }, [hovered]);
 
-  // Smoothly spin globe toward active or hover-previewed country
   useEffect(() => {
     const [tPhi, tTheta] = locationToAngles(activeCountry.location[0], activeCountry.location[1]);
     targetAnglesRef.current = [tPhi, Math.max(-0.35, Math.min(0.65, tTheta * 0.68))];
   }, [activeCountry.location]);
 
-  // Live timezone clocks
   useEffect(() => {
     const update = () => {
       setClocks({
@@ -117,13 +138,13 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     };
   }, []);
 
-  // Frameless transparent cobe v2 WebGL sphere
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const isDark = theme === 'dark';
     const focusCountry = COUNTRIES.find((c) => c.lang === lang) || COUNTRIES[0];
+    const renderSize = isMobile ? 160 : 280;
     let globe: ReturnType<typeof createGlobe> | null = null;
     let rafId = 0;
     let lastDraw = 0;
@@ -131,13 +152,13 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     try {
       globe = createGlobe(canvas, {
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
-        width: 280,
-        height: 280,
+        width: renderSize,
+        height: renderSize,
         phi: phiCurRef.current,
         theta: thetaCurRef.current,
         dark: isDark ? 1 : 0,
         diffuse: 1.2,
-        mapSamples: 8000,
+        mapSamples: isMobile ? 4500 : 8000,
         mapBrightness: isDark ? 6.8 : 5.4,
         baseColor: isDark ? [0.24, 0.26, 0.31] : [0.93, 0.94, 0.96],
         markerColor: isDark ? [0.98, 0.98, 0.99] : [0.09, 0.09, 0.11],
@@ -147,7 +168,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
         arcHeight: 0.24,
         markers: COUNTRIES.map((c) => ({
           location: c.location,
-          size: c.lang === lang ? 0.115 : 0.052,
+          size: c.lang === lang ? 0.12 : 0.055,
         })),
         arcs: COUNTRIES.filter((c) => c.lang !== lang).map((c) => ({
           from: focusCountry.location,
@@ -164,7 +185,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
           pointerInteracting.current !== null ||
           targetAnglesRef.current !== null;
 
-        if (!isActive && now - lastDraw < 34) return;
+        if (!isActive && now - lastDraw < (isMobile ? 48 : 34)) return;
         lastDraw = now;
 
         if (pointerInteracting.current === null) {
@@ -185,8 +206,8 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
         globe.update({
           phi: phiCurRef.current + pointerDelta.current,
           theta: thetaCurRef.current,
-          width: 280,
-          height: 280,
+          width: renderSize,
+          height: renderSize,
         });
       };
       rafId = window.requestAnimationFrame(tick);
@@ -202,9 +223,10 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
         // ignore
       }
     };
-  }, [theme, lang]);
+  }, [theme, lang, isMobile]);
 
   const enterZone = () => {
+    if (isMobile) return;
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -213,6 +235,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   };
 
   const leaveZone = () => {
+    if (isMobile) return;
     if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
     leaveTimerRef.current = window.setTimeout(() => {
       setHovered(false);
@@ -223,6 +246,10 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   const selectLanguage = (next: LangCode) => {
     onChangeLang(next);
     emitIslandPulse(TRANSLATIONS[next].islandSwitched, next.toUpperCase());
+    if (isMobile) {
+      setHovered(false);
+      setHoverLang(null);
+    }
   };
 
   const cycleLanguage = () => {
@@ -233,13 +260,17 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
 
   return (
     <div
-      className="pointer-events-none fixed bottom-5 right-5 z-30 select-none"
+      ref={rootRef}
+      className={`pointer-events-none fixed z-30 select-none ${
+        isMobile
+          ? 'bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-3'
+          : 'bottom-5 right-5'
+      }`}
       aria-label="Floating 3D globe language switcher"
     >
-      {/* Relative anchor centered on the 132px bare 3D Earth */}
-      <div className="relative h-[132px] w-[132px]">
-        {/* Transparent Hover Bridge (active only while hovered so page clicks underneath stay unobstructed) */}
-        {hovered && (
+      <div className={isMobile ? 'relative h-[60px] w-[60px]' : 'relative h-[132px] w-[132px]'}>
+        {/* Desktop Transparent Hover Bridge */}
+        {!isMobile && hovered && (
           <div
             onMouseEnter={enterZone}
             onMouseLeave={leaveZone}
@@ -247,18 +278,20 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
           />
         )}
 
-        {/* 4 Orbital Country Pills fanning cleanly along the upper-left arc on hover */}
+        {/* 4 Country Pills: quarter-arc orbit on desktop, crisp upward stack on mobile */}
         <AnimatePresence>
           {hovered &&
             COUNTRIES.map((c, idx) => {
               const active = c.lang === lang;
+              const targetX = isMobile ? c.mobileDx : c.dx;
+              const targetY = isMobile ? c.mobileDy : c.dy;
               return (
                 <motion.button
                   key={c.lang}
                   type="button"
-                  initial={{ opacity: 0, x: 0, y: 0, scale: 0.65 }}
-                  animate={{ opacity: 1, x: c.dx, y: c.dy, scale: 1 }}
-                  exit={{ opacity: 0, x: 0, y: 0, scale: 0.65 }}
+                  initial={{ opacity: 0, x: 0, y: 0, scale: 0.7 }}
+                  animate={{ opacity: 1, x: targetX, y: targetY, scale: 1 }}
+                  exit={{ opacity: 0, x: 0, y: 0, scale: 0.7 }}
                   transition={{
                     type: 'spring',
                     stiffness: 430,
@@ -266,19 +299,25 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
                     delay: idx * 0.025,
                   }}
                   onMouseEnter={() => {
-                    enterZone();
-                    setHoverLang(c.lang);
+                    if (!isMobile) {
+                      enterZone();
+                      setHoverLang(c.lang);
+                    }
                   }}
                   onMouseLeave={() => {
-                    setHoverLang(null);
-                    leaveZone();
+                    if (!isMobile) {
+                      setHoverLang(null);
+                      leaveZone();
+                    }
                   }}
                   onClick={() => selectLanguage(c.lang)}
                   style={{ left: '50%', top: '50%', translate: '-50% -50%' }}
-                  className={`font-mono-ui pointer-events-auto absolute z-20 cursor-pointer whitespace-nowrap rounded-full border px-2.5 py-1 text-[10.5px] font-medium shadow-md backdrop-blur-md transition-colors ${
+                  className={`font-mono-ui pointer-events-auto absolute z-20 cursor-pointer whitespace-nowrap rounded-full border font-medium shadow-md backdrop-blur-md transition-colors ${
+                    isMobile ? 'px-3 py-1.5 text-[11px]' : 'px-2.5 py-1 text-[10.5px]'
+                  } ${
                     active
                       ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                      : 'border-[var(--border-strong)] bg-[var(--surface-solid)]/90 text-[var(--text)] hover:border-[var(--text)] hover:bg-[var(--invert-bg)] hover:text-[var(--invert-text)]'
+                      : 'border-[var(--border-strong)] bg-[var(--surface-solid)]/95 text-[var(--text)] hover:border-[var(--text)] hover:bg-[var(--invert-bg)] hover:text-[var(--invert-text)]'
                   }`}
                 >
                   {c.shortLabel}
@@ -287,7 +326,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
             })}
         </AnimatePresence>
 
-        {/* Subtle Orbital Halo Ring on Hover (pure hairline, zero background fill) */}
+        {/* Subtle Orbital Halo Ring */}
         <motion.div
           aria-hidden="true"
           animate={{
@@ -320,7 +359,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
             onPointerMove={(e) => {
               if (pointerInteracting.current !== null) {
                 const nextDelta = (e.clientX - pointerInteracting.current) / 140;
-                if (Math.abs(nextDelta - pointerDelta.current) > 0.035) {
+                if (Math.abs(nextDelta - pointerDelta.current) > 0.04) {
                   pointerMovedRef.current = true;
                 }
                 pointerDelta.current = nextDelta;
@@ -333,7 +372,11 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
               pointerDelta.current = 0;
               setDragging(false);
               if (!wasDrag) {
-                cycleLanguage();
+                if (isMobile) {
+                  setHovered((v) => !v);
+                } else {
+                  cycleLanguage();
+                }
               }
             }}
             onPointerCancel={() => {
@@ -346,21 +389,25 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
               dragging ? 'cursor-grabbing' : 'cursor-pointer'
             } ${
               theme === 'dark'
-                ? 'drop-shadow-[0_10px_24px_rgba(0,0,0,0.5)]'
-                : 'drop-shadow-[0_10px_24px_rgba(0,0,0,0.14)]'
+                ? 'drop-shadow-[0_8px_18px_rgba(0,0,0,0.5)]'
+                : 'drop-shadow-[0_8px_18px_rgba(0,0,0,0.14)]'
             }`}
           />
         </motion.div>
 
-        {/* Whisper-Minimal Bare Monospace Caption Below Sphere (no card box) */}
-        <div className="font-mono-ui pointer-events-none absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] tracking-wider transition-colors">
+        {/* Whisper-Minimal Bare Monospace Caption Below Sphere */}
+        <div
+          className={`font-mono-ui pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap tracking-wider transition-colors ${
+            isMobile ? '-bottom-3.5 text-[9px]' : '-bottom-3.5 text-[10px]'
+          }`}
+        >
           {hovered ? (
             <span className="font-medium text-[var(--text)]">
               {previewPack.countryCode} · {clocks[previewLang]} {previewPack.tzLabel.split(' ')[0]}
             </span>
           ) : (
             <span className="text-[var(--text-3)]">
-              {previewPack.countryCode} · {clocks[lang]}
+              {isMobile ? previewPack.countryCode : `${previewPack.countryCode} · ${clocks[lang]}`}
             </span>
           )}
         </div>

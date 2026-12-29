@@ -41,7 +41,9 @@ function toBrailleCell(
 export const AsciiCameraStudio: React.FC<{ lang: LangCode }> = ({ lang }) => {
   const t = TRANSLATIONS[lang].games.ascii;
   const [style, setStyle] = useState<RenderStyle>('ascii');
-  const [cols, setCols] = useState(72);
+  const [cols, setCols] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 44 : 72
+  );
   const [invert, setInvert] = useState(false);
   const [sourceUrl, setSourceUrl] = useState('/avatar.jpg');
   const [camActive, setCamActive] = useState(false);
@@ -227,7 +229,7 @@ export const AsciiCameraStudio: React.FC<{ lang: LangCode }> = ({ lang }) => {
         e.preventDefault();
         handleFile(e.dataTransfer.files?.[0]);
       }}
-      className="kui-panel rounded-2xl p-5 sm:p-6"
+      className="kui-panel rounded-2xl p-4 sm:p-6"
     >
       <video ref={videoRef} playsInline muted className="hidden" />
       <input
@@ -337,13 +339,13 @@ export const AsciiCameraStudio: React.FC<{ lang: LangCode }> = ({ lang }) => {
       )}
 
       {/* Rendered Monochrome Character Canvas */}
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] p-4">
-        <pre className="font-mono-ui mx-auto w-fit whitespace-pre text-[8.5px] leading-[1.08] tracking-[0.04em] text-[var(--text)] sm:text-[9.5px]">
+      <div className="overflow-x-auto rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] p-3 sm:p-4">
+        <pre className="font-mono-ui mx-auto w-fit whitespace-pre text-[6.5px] leading-[1.08] tracking-[0.03em] text-[var(--text)] sm:text-[9.5px] sm:tracking-[0.04em]">
           {output || 'RENDERING...'}
         </pre>
       </div>
 
-      <div className="font-mono-ui mt-3 flex items-center justify-between text-[11px] text-[var(--text-3)]">
+      <div className="font-mono-ui mt-3 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[var(--text-3)] sm:text-[11px]">
         <span>{t.hint}</span>
         <span>MONOCHROME ASCII STUDIO</span>
       </div>

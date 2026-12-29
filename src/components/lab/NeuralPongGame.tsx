@@ -379,20 +379,29 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
     );
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    handlePointerMove(e);
+  };
+
   return (
-    <div className="kui-panel rounded-2xl p-5 sm:p-6">
+    <div className="kui-panel rounded-2xl p-4 sm:p-6">
       {/* Scoreboard & Controls */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="font-mono-ui flex items-center gap-4">
-          <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4 sm:gap-3">
+        <div className="font-mono-ui flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-2)] sm:gap-2">
             <span>YOU</span>
-            <span className="text-2xl font-bold tabular-nums text-[var(--text)]">
+            <span className="text-xl font-bold tabular-nums text-[var(--text)] sm:text-2xl">
               {score.player}
             </span>
           </div>
           <span className="text-[var(--text-3)]">:</span>
-          <div className="flex items-center gap-2 text-xs text-[var(--text-2)]">
-            <span className="text-2xl font-bold tabular-nums text-[var(--text)]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-2)] sm:gap-2">
+            <span className="text-xl font-bold tabular-nums text-[var(--text)] sm:text-2xl">
               {score.ai}
             </span>
             <span>KUI AI</span>
@@ -452,18 +461,59 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
         </div>
       </div>
 
-      {/* Playable 60fps Arena */}
+      {/* Playable 60fps Arena (supports touch drag capture on mobile) */}
       <div className="overflow-hidden rounded-xl border border-[var(--border-strong)]">
         <canvas
           ref={canvasRef}
+          onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           style={{ width: '100%', aspectRatio: `${W} / ${H}` }}
-          className="block cursor-none touch-none"
+          className="block touch-none select-none sm:cursor-none"
           aria-label="Playable Neural Pong Game"
         />
       </div>
 
-      <div className="font-mono-ui mt-3 flex items-center justify-between text-[11px] text-[var(--text-3)]">
+      {/* Dedicated Mobile Touch Paddle Bar (thumb never blocks the arena!) */}
+      <div className="mt-3 flex items-center gap-2 md:hidden">
+        <button
+          type="button"
+          onPointerDown={() => {
+            gameRef.current.keys.up = true;
+          }}
+          onPointerUp={() => {
+            gameRef.current.keys.up = false;
+          }}
+          onPointerLeave={() => {
+            gameRef.current.keys.up = false;
+          }}
+          onPointerCancel={() => {
+            gameRef.current.keys.up = false;
+          }}
+          className="font-mono-ui flex-1 touch-none select-none rounded-xl border border-[var(--border-strong)] bg-[var(--surface-solid)] py-3 text-xs font-semibold text-[var(--text)] active:bg-[var(--invert-bg)] active:text-[var(--invert-text)]"
+        >
+          ▲ UP
+        </button>
+        <button
+          type="button"
+          onPointerDown={() => {
+            gameRef.current.keys.down = true;
+          }}
+          onPointerUp={() => {
+            gameRef.current.keys.down = false;
+          }}
+          onPointerLeave={() => {
+            gameRef.current.keys.down = false;
+          }}
+          onPointerCancel={() => {
+            gameRef.current.keys.down = false;
+          }}
+          className="font-mono-ui flex-1 touch-none select-none rounded-xl border border-[var(--border-strong)] bg-[var(--surface-solid)] py-3 text-xs font-semibold text-[var(--text)] active:bg-[var(--invert-bg)] active:text-[var(--invert-text)]"
+        >
+          ▼ DOWN
+        </button>
+      </div>
+
+      <div className="font-mono-ui mt-3 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[var(--text-3)] sm:text-[11px]">
         <span>{t.leftHint}</span>
         <span>{t.rightHint}</span>
       </div>

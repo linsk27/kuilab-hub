@@ -249,7 +249,7 @@ export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
         onPointerLeave={() => {
           dragRef.current = null;
         }}
-        className="bg-dot-matrix relative min-h-[340px] flex-1 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] select-none touch-none"
+        className="bg-dot-matrix relative min-h-[280px] flex-1 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] select-none touch-none sm:min-h-[340px]"
       >
         {LABELS.map((item, i) => (
           <div
@@ -260,6 +260,11 @@ export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
             onPointerDown={(e) => {
               const stage = stageRef.current;
               if (!stage) return;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore
+              }
               const rect = stage.getBoundingClientRect();
               const b = bodiesRef.current[i];
               if (!b) return;

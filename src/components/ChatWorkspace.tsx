@@ -175,7 +175,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto flex h-[calc(100vh-124px)] w-full max-w-4xl flex-col px-5 sm:px-8"
+      className="mx-auto flex h-[calc(100dvh-116px)] w-full max-w-4xl flex-col px-4 sm:h-[calc(100vh-124px)] sm:px-8"
     >
       {/* Minimal Header */}
       <div className="flex items-center justify-between py-3.5">
@@ -290,7 +290,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       </div>
 
       {/* Bottom Sticky Follow-Up Bar */}
-      <div className="pb-5 pt-2">
+      <div className="pb-16 pt-2 sm:pb-5">
         <form
           onSubmit={submit}
           className="kui-panel flex items-center gap-2 rounded-2xl p-2 focus-within:border-[var(--border-strong)]"

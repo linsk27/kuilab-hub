@@ -100,7 +100,7 @@ export const VisitorSignatureWall: React.FC<{ lang: LangCode }> = ({ lang }) => 
   };
 
   return (
-    <div className="kui-panel rounded-2xl p-5 sm:p-6">
+    <div className="kui-panel rounded-2xl p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PenTool className="h-4 w-4 text-[var(--text)]" />
@@ -197,14 +197,14 @@ export const VisitorSignatureWall: React.FC<{ lang: LangCode }> = ({ lang }) => 
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t.namePlaceholder}
               maxLength={24}
-              className="w-28 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--border-strong)] focus:outline-none"
+              className="w-full shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--border-strong)] focus:outline-none sm:w-28"
             />
             <input
               type="text"
