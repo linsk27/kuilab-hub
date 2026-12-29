@@ -29,9 +29,12 @@ class SoundEngine {
   private vinylPlaying = false;
   private vinylStep = 0;
 
-  // Single reusable audio element unlocked on first user tap + parallel-prefetch sentence queue
+  // Single reusable audio element + dedicated gesture-unlocked Web Audio fallback player
   private sharedAudio: HTMLAudioElement | null = null;
+  private playbackCtx: AudioContext | null = null;
+  private activeSource: AudioBufferSourceNode | null = null;
   private unlocked = false;
+  private unlocking = false;
   private ttsAbort: AbortController | null = null;
   private activeObjectUrl: string | null = null;
   private onSpeakState: ((speaking: boolean) => void) | null = null;
@@ -52,13 +55,34 @@ class SoundEngine {
 
   /**
    * Call SYNCHRONOUSLY inside any user click/tap handler before async /api/agent + /api/tts calls.
-   * Permanently unlocks HTMLAudioElement playback against Chrome/Safari/iOS autoplay restrictions.
+   * Unlocks BOTH HTMLAudioElement AND a dedicated Web Audio playback context so mobile Safari/Chrome
+   * NEVER block async TTS playback 2-5 seconds later!
    */
   public unlockAudio() {
-    if (this.unlocked) return;
+    if (typeof window === 'undefined') return;
+    // 1. Unlock dedicated Web Audio playback context synchronously inside tap gesture
+    try {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AC) {
+        if (!this.playbackCtx || this.playbackCtx.state === 'closed') {
+          this.playbackCtx = new AC();
+        }
+        if (this.playbackCtx.state === 'suspended') {
+          this.playbackCtx.resume().catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // 2. Unlock HTMLAudioElement without letting stopSpeaking() cancel it mid-flight
+    if (this.unlocked || this.unlocking) return;
     const player = this.getPlayer();
     if (!player) return;
     try {
+      this.unlocking = true;
       player.muted = true;
       player.src = SILENT_WAV;
       const p = player.play();
@@ -68,15 +92,19 @@ class SoundEngine {
           player.currentTime = 0;
           player.muted = false;
           this.unlocked = true;
+          this.unlocking = false;
         }).catch(() => {
           player.muted = false;
+          this.unlocking = false;
         });
       } else {
         player.muted = false;
         this.unlocked = true;
+        this.unlocking = false;
       }
     } catch {
       player.muted = false;
+      this.unlocking = false;
     }
   }
 
@@ -235,7 +263,17 @@ class SoundEngine {
       this.ttsAbort.abort();
       this.ttsAbort = null;
     }
-    if (this.sharedAudio) {
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+        this.activeSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.activeSource = null;
+    }
+    if (this.sharedAudio && !this.unlocking) {
       try {
         this.sharedAudio.onended = null;
         this.sharedAudio.onerror = null;
@@ -320,9 +358,72 @@ class SoundEngine {
     }
   }
 
+  /** Play an MP3 Blob reliably: tries HTMLAudioElement first, seamlessly falls back to gesture-unlocked Web Audio */
+  private async playBlobReliably(blob: Blob, onStart: () => void): Promise<boolean> {
+    const player = this.getPlayer();
+
+    // Try 1: HTMLAudioElement (fast streaming, zero decode overhead)
+    if (player && !this.unlocking) {
+      const url = URL.createObjectURL(blob);
+      this.activeObjectUrl = url;
+      const htmlOk = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (this.activeObjectUrl === url) {
+            URL.revokeObjectURL(url);
+            this.activeObjectUrl = null;
+          }
+          resolve(ok);
+        };
+        player.muted = false;
+        player.volume = 1.0;
+        player.src = url;
+        player.onended = () => finish(true);
+        player.onerror = () => finish(false);
+        const p = player.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            onStart();
+          }).catch(() => {
+            finish(false);
+          });
+        } else {
+          onStart();
+        }
+      });
+      if (htmlOk) return true;
+    }
+
+    // Try 2: Gesture-unlocked Web Audio API (100% immune to iOS Safari / Android Chrome HTMLAudio re-lock!)
+    try {
+      const ctx = this.playbackCtx;
+      if (!ctx || ctx.state === 'closed') return false;
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const arr = await blob.arrayBuffer();
+      const audioBuf = await ctx.decodeAudioData(arr.slice(0));
+      return await new Promise<boolean>((resolve) => {
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(ctx.destination);
+        this.activeSource = src;
+        src.onended = () => {
+          if (this.activeSource === src) this.activeSource = null;
+          resolve(true);
+        };
+        onStart();
+        src.start(0);
+      });
+    } catch {
+      return false;
+    }
+  }
+
   private async drainSpeakQueue(sessionId: number) {
     this.isDrainingQueue = true;
-    const player = this.getPlayer();
     let hasStartedSpeaking = false;
 
     while (this.speakQueue.length > 0 && sessionId === this.speakSessionId) {
@@ -334,28 +435,11 @@ class SoundEngine {
       const blob = await item.promise;
       if (sessionId !== this.speakSessionId) break;
 
-      if (blob && player) {
-        const url = URL.createObjectURL(blob);
-        this.activeObjectUrl = url;
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            if (this.activeObjectUrl === url) {
-              URL.revokeObjectURL(url);
-              this.activeObjectUrl = null;
-            }
-            resolve();
-          };
-          player.muted = false;
-          player.volume = 1.0;
-          player.src = url;
-          player.onended = done;
-          player.onerror = done;
+      if (blob) {
+        await this.playBlobReliably(blob, () => {
+          if (sessionId !== this.speakSessionId) return;
           hasStartedSpeaking = true;
           this.onStreamPhase?.('speaking');
-          const p = player.play();
-          if (p && typeof p.catch === 'function') {
-            p.catch(done);
-          }
         });
       }
     }

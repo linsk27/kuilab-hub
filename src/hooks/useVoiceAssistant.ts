@@ -42,7 +42,8 @@ const LOCALE_MAP: Record<LangCode, string> = {
   fr: 'fr-FR',
 };
 
-const SILENCE_COMMIT_MS = 850; // Snappy 0.85s conversational silence auto-commit
+const SILENCE_COMMIT_MS = 950; // Crisp 0.95s post-speech silence auto-commit
+const MIC_WARMUP_MS = 350;     // Ignore initial screen-tap thump on mobile phones!
 const IDLE_NO_SPEECH_MS = 6500;
 const MAX_RECORD_MS = 14000;
 const STT_TIMEOUT_MS = 16000;
@@ -207,7 +208,8 @@ export function useVoiceAssistant(
 
     let totalSamples = 0;
     for (const c of captured) totalSamples += c.length;
-    if (totalSamples < rate * 0.25) {
+    if (totalSamples < rate * 0.15) {
+      emitIslandPulse(lang === 'zh' ? '说话时间太短啦，再试一次哦' : 'Too short, try again', 'VOICE');
       return;
     }
 
@@ -276,7 +278,6 @@ export function useVoiceAssistant(
       return;
     }
 
-    sfx.stopSpeaking();
     clearTimers();
     cleanupPcmNodes();
 
@@ -307,20 +308,20 @@ export function useVoiceAssistant(
 
       const src = ctx.createMediaStreamSource(stream);
       const processor = ctx.createScriptProcessor(1024, 1, 1);
-      // Silent sink gain so ScriptProcessor fires on all mobile browsers without audio feedback
+      // Tiny non-zero gain (0.0001) prevents mobile WebKit/Chromium from pruning silent audio graphs
       const silentGain = ctx.createGain();
-      silentGain.gain.value = 0;
+      silentGain.gain.value = 0.0001;
 
+      const recordStart = performance.now();
+      let speechFrames = 0;
       let heardSpeech = false;
       let silenceStart = 0;
 
       processor.onaudioprocess = (ev) => {
         if (!isPcmRecordingRef.current) return;
         const input = ev.inputBuffer.getChannelData(0);
-        // Copy PCM frame
         pcmChunksRef.current.push(new Float32Array(input));
 
-        // Compute RMS volume for Energy Orb visual reactivity + 1.4s silence VAD
         let sum = 0;
         for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
         const rms = Math.sqrt(sum / input.length);
@@ -328,8 +329,12 @@ export function useVoiceAssistant(
         micLevelRef.current = micLevelRef.current * 0.55 + norm * 0.45;
 
         const now = performance.now();
-        if (rms > 0.015) {
-          heardSpeech = true;
+        // Ignore initial 350ms screen-tap thump on phones so tapping the orb never triggers premature stop!
+        if (now - recordStart < MIC_WARMUP_MS) return;
+
+        if (rms > 0.018) {
+          speechFrames += 1;
+          if (speechFrames >= 5) heardSpeech = true;
           silenceStart = 0;
         } else if (heardSpeech) {
           if (!silenceStart) silenceStart = now;
@@ -484,6 +489,8 @@ export function useVoiceAssistant(
     }
 
     if (serverSttReady) {
+      // ALWAYS stop prior speech FIRST, THEN unlock audio so stopSpeaking() never cancels unlockAudio()!
+      sfx.stopSpeaking();
       sfx.unlockAudio();
       startPcmRecording();
     } else {
