@@ -36,11 +36,11 @@ export const SitesPage: React.FC<{ lang: LangCode }> = ({ lang }) => (
     animate={{ opacity: 1, y: 0 }}
     exit={{ opacity: 0, y: -8 }}
     transition={{ duration: 0.24 }}
-    className="mx-auto w-full max-w-6xl px-3.5 pb-24 pt-2 sm:px-8 sm:pt-3"
+    className="mx-auto w-full max-w-6xl px-3.5 pb-32 pt-2 sm:px-8 sm:pb-24 sm:pt-3"
   >
     <LiveSiteViewer
       initialSiteId="gblog"
-      heightClass="h-[calc(100dvh-156px)] sm:h-[calc(100vh-148px)]"
+      heightClass="h-[calc(100dvh-176px)] sm:h-[calc(100vh-148px)]"
       lang={lang}
     />
   </motion.div>
@@ -69,7 +69,7 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-28 pt-5 sm:space-y-5 sm:px-8 sm:pt-7"
+      className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-36 pt-5 sm:space-y-5 sm:px-8 sm:pb-28 sm:pt-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">
@@ -151,7 +151,7 @@ export const WorkPage: React.FC<{
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl px-4 pb-28 pt-5 sm:px-8 sm:pt-8"
+      className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 sm:px-8 sm:pb-28 sm:pt-8"
     >
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <SpringTabs
@@ -455,7 +455,7 @@ export const AboutPage: React.FC<{
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl space-y-5 px-4 pb-32 pt-5 sm:space-y-6 sm:px-8 sm:pt-8"
+      className="mx-auto w-full max-w-5xl space-y-5 px-4 pb-40 pt-5 sm:space-y-6 sm:px-8 sm:pb-32 sm:pt-8"
     >
       <MagneticScrollRuler sections={sections} />
 

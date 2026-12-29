@@ -16,10 +16,10 @@ interface CountryOrbitItem {
 }
 
 const COUNTRIES: CountryOrbitItem[] = [
-  { lang: 'zh', shortLabel: 'CN · 中文', location: [30.5, 114.3], dx: -4, dy: -94, mobileDx: -20, mobileDy: -164 },
-  { lang: 'en', shortLabel: 'US · EN', location: [37.77, -122.42], dx: -72, dy: -66, mobileDx: -24, mobileDy: -124 },
-  { lang: 'ja', shortLabel: 'JP · 日本語', location: [35.68, 139.65], dx: -108, dy: -22, mobileDx: -28, mobileDy: -84 },
-  { lang: 'fr', shortLabel: 'FR · FR', location: [48.86, 2.35], dx: -106, dy: 24, mobileDx: -32, mobileDy: -44 },
+  { lang: 'zh', shortLabel: 'CN · 中文', location: [30.5, 114.3], dx: -4, dy: -94, mobileDx: -22, mobileDy: -182 },
+  { lang: 'en', shortLabel: 'US · EN', location: [37.77, -122.42], dx: -72, dy: -66, mobileDx: -26, mobileDy: -140 },
+  { lang: 'ja', shortLabel: 'JP · 日本語', location: [35.68, 139.65], dx: -108, dy: -22, mobileDx: -30, mobileDy: -98 },
+  { lang: 'fr', shortLabel: 'FR · FR', location: [48.86, 2.35], dx: -106, dy: 24, mobileDx: -34, mobileDy: -56 },
 ];
 
 const LANG_ORDER: LangCode[] = ['zh', 'en', 'ja', 'fr'];
@@ -105,6 +105,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   const thetaCurRef = useRef(initAngles[1] * 0.65);
   const targetAnglesRef = useRef<[number, number] | null>(null);
   const pointerInteracting = useRef<number | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const pointerDelta = useRef(0);
   const pointerMovedRef = useRef(false);
   const hoveredRef = useRef(false);
@@ -263,12 +264,12 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
       ref={rootRef}
       className={`pointer-events-none fixed z-30 select-none ${
         isMobile
-          ? 'bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-3'
+          ? 'bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-4'
           : 'bottom-5 right-5'
       }`}
       aria-label="Floating 3D globe language switcher"
     >
-      <div className={isMobile ? 'relative h-[60px] w-[60px]' : 'relative h-[132px] w-[132px]'}>
+      <div className={isMobile ? 'relative h-[72px] w-[72px]' : 'relative h-[132px] w-[132px]'}>
         {/* Desktop Transparent Hover Bridge */}
         {!isMobile && hovered && (
           <div
@@ -348,39 +349,50 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
           transition={{ type: 'spring', stiffness: 360, damping: 24 }}
           className="pointer-events-auto relative h-full w-full rounded-full"
         >
+          {/* Expanded invisible touch hit area on mobile so thumb taps always register cleanly */}
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setHovered((v) => !v)}
+              aria-label="Toggle language switcher"
+              className="absolute -inset-2 z-10 cursor-pointer rounded-full bg-transparent"
+            />
+          )}
           <canvas
             ref={canvasRef}
             onPointerDown={(e) => {
+              if (isMobile) return;
               targetAnglesRef.current = null;
               pointerMovedRef.current = false;
+              pointerStartRef.current = { x: e.clientX, y: e.clientY };
               pointerInteracting.current = e.clientX - pointerDelta.current * 140;
               setDragging(true);
             }}
             onPointerMove={(e) => {
+              if (isMobile) return;
               if (pointerInteracting.current !== null) {
-                const nextDelta = (e.clientX - pointerInteracting.current) / 140;
-                if (Math.abs(nextDelta - pointerDelta.current) > 0.04) {
+                const start = pointerStartRef.current;
+                if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
                   pointerMovedRef.current = true;
                 }
-                pointerDelta.current = nextDelta;
+                pointerDelta.current = (e.clientX - pointerInteracting.current) / 140;
               }
             }}
             onPointerUp={() => {
+              if (isMobile) return;
               const wasDrag = pointerMovedRef.current;
               pointerInteracting.current = null;
+              pointerStartRef.current = null;
               phiCurRef.current += pointerDelta.current;
               pointerDelta.current = 0;
               setDragging(false);
               if (!wasDrag) {
-                if (isMobile) {
-                  setHovered((v) => !v);
-                } else {
-                  cycleLanguage();
-                }
+                cycleLanguage();
               }
             }}
             onPointerCancel={() => {
               pointerInteracting.current = null;
+              pointerStartRef.current = null;
               pointerDelta.current = 0;
               setDragging(false);
             }}

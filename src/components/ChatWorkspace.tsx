@@ -290,7 +290,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       </div>
 
       {/* Bottom Sticky Follow-Up Bar */}
-      <div className="pb-16 pt-2 sm:pb-5">
+      <div className="pb-24 pt-2 sm:pb-5">
         <form
           onSubmit={submit}
           className="kui-panel flex items-center gap-2 rounded-2xl p-2 focus-within:border-[var(--border-strong)]"
