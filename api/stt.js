@@ -31,7 +31,7 @@ function isRateLimited(req) {
 }
 
 function getProvider() {
-  const sfKey = (process.env.SILICONFLOW_API_KEY || '').trim();
+  const sfKey = (process.env.SILICONFLOW_API_KEY || process.env.phone || '').trim();
   if (sfKey) {
     return {
       name: 'siliconflow',
