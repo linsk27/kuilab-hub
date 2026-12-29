@@ -6,6 +6,7 @@ import { handleGblogRequest } from './api/gblog.js';
 import { handleGeoRequest } from './api/geo.js';
 import { handleGithubRequest } from './api/github.js';
 import { handleGuestbookRequest } from './api/guestbook.js';
+import { handleSttRequest } from './api/stt.js';
 import { handleTtsRequest } from './api/tts.js';
 
 function localApiPlugin() {
@@ -17,6 +18,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/geo', (req, res) => handleGeoRequest(req, res));
       server.middlewares.use('/api/github', (req, res) => handleGithubRequest(req, res));
       server.middlewares.use('/api/guestbook', (req, res) => handleGuestbookRequest(req, res));
+      server.middlewares.use('/api/stt', (req, res) => handleSttRequest(req, res));
       server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
     },
     configurePreviewServer(server) {
@@ -25,6 +27,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/geo', (req, res) => handleGeoRequest(req, res));
       server.middlewares.use('/api/github', (req, res) => handleGithubRequest(req, res));
       server.middlewares.use('/api/guestbook', (req, res) => handleGuestbookRequest(req, res));
+      server.middlewares.use('/api/stt', (req, res) => handleSttRequest(req, res));
       server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
     },
   };
@@ -33,7 +36,16 @@ function localApiPlugin() {
 export default defineConfig(({ mode }) => {
   // Load .env and .env.local into process.env so local /api/agent reads ZHIPU_API_KEY
   const env = loadEnv(mode, process.cwd(), '');
-  for (const key of ['ZHIPU_API_KEY', 'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_FALLBACK_MODELS']) {
+  for (const key of [
+    'ZHIPU_API_KEY',
+    'LLM_API_KEY',
+    'LLM_BASE_URL',
+    'LLM_MODEL',
+    'LLM_FALLBACK_MODELS',
+    'SILICONFLOW_API_KEY',
+    'GROQ_API_KEY',
+    'ZHIPU_STT_ENABLED',
+  ]) {
     if (env[key] && !process.env[key]) {
       process.env[key] = env[key];
     }

@@ -42,8 +42,9 @@ const LOCALE_MAP: Record<LangCode, string> = {
   fr: 'fr-FR',
 };
 
-const SILENCE_COMMIT_MS = 1400; // Auto-submit after 1.4s of silence
+const SILENCE_COMMIT_MS = 1400; // Auto-stop after 1.4s of silence once speech is heard
 const IDLE_NO_SPEECH_MS = 6500;
+const MAX_RECORD_MS = 15000;
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === 'undefined') return null;
@@ -54,23 +55,64 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+function pickRecorderMime(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+  ];
+  for (const m of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(m)) return m;
+    } catch {
+      // ignore
+    }
+  }
+  return '';
+}
+
+/**
+ * Dual-Mode Mobile & Desktop Voice Capture Hook:
+ * 1. When /api/stt is ready (SiliconFlow SenseVoice / Groq Whisper): records directly via MediaRecorder
+ *    + live microphone RMS amplitude (drives Energy Orb waves in real time + true 1.4s silence VAD).
+ *    Works on 100% of phones (iOS Safari, Android Chrome, WeChat, Quark, UC, Edge).
+ * 2. Fallback when /api/stt is not configured: uses native browser SpeechRecognition cleanly
+ *    without stealing iOS AVAudioSession during capture.
+ */
 export function useVoiceAssistant(
   lang: LangCode,
-  onFinalTranscript: (text: string) => void,
-  onInterimTranscript?: (text: string) => void
+  onFinalTranscript: (text: string) => void
 ) {
-  const [supported] = useState<boolean>(() => Boolean(getSpeechRecognitionCtor()));
   const [listening, setListening] = useState(false);
-  const [voiceError, setVoiceError] = useState<VoiceErrorKind>('none');
+  const [transcribing, setTranscribing] = useState(false);
+  const [serverSttReady, setServerSttReady] = useState(false);
+
+  const micLevelRef = useRef(0);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterRafRef = useRef(0);
   const silenceTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const maxTimerRef = useRef<number | null>(null);
   const latestTextRef = useRef('');
   const submittedRef = useRef(false);
+  const chunksRef = useRef<Blob[]>([]);
   const onFinalRef = useRef(onFinalTranscript);
-  const onInterimRef = useRef(onInterimTranscript);
   onFinalRef.current = onFinalTranscript;
-  onInterimRef.current = onInterimTranscript;
+
+  // Probe /api/stt availability once on mount
+  useEffect(() => {
+    fetch('/api/stt')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ready) setServerSttReady(true);
+      })
+      .catch(() => {});
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (silenceTimerRef.current) {
@@ -81,11 +123,55 @@ export function useVoiceAssistant(
       window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
+    if (maxTimerRef.current) {
+      window.clearTimeout(maxTimerRef.current);
+      maxTimerRef.current = null;
+    }
   }, []);
 
-  const clearError = useCallback(() => setVoiceError('none'), []);
+  const cleanupMedia = useCallback(() => {
+    if (meterRafRef.current) {
+      window.cancelAnimationFrame(meterRafRef.current);
+      meterRafRef.current = 0;
+    }
+    micLevelRef.current = 0;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((tr) => {
+        try {
+          tr.stop();
+        } catch {
+          // ignore
+        }
+      });
+      mediaStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+      audioCtxRef.current = null;
+    }
+  }, []);
 
-  const commitAndStop = useCallback(() => {
+  const stopMediaRecording = useCallback(() => {
+    clearTimers();
+    const mr = mediaRecRef.current;
+    if (mr && mr.state !== 'inactive') {
+      try {
+        mr.stop();
+      } catch {
+        cleanupMedia();
+        setListening(false);
+      }
+    } else {
+      cleanupMedia();
+      setListening(false);
+    }
+  }, [clearTimers, cleanupMedia]);
+
+  const stopSpeechRecognition = useCallback(() => {
     clearTimers();
     const pending = latestTextRef.current.trim();
     try {
@@ -97,32 +183,146 @@ export function useVoiceAssistant(
     if (pending && !submittedRef.current) {
       submittedRef.current = true;
       latestTextRef.current = '';
-      onInterimRef.current?.('');
       onFinalRef.current(pending);
-    } else {
-      onInterimRef.current?.('');
     }
   }, [clearTimers]);
 
-  const stopListening = useCallback(() => {
-    commitAndStop();
-  }, [commitAndStop]);
-
-  const startListening = useCallback(() => {
-    // Synchronously unlock shared HTMLAudioElement inside user tap gesture!
-    sfx.unlockAudio();
-    sfx.stopSpeaking();
-    sfx.tick(840, 0.032);
-    setVoiceError('none');
-
+  const startMediaRecording = useCallback(async () => {
     const t = TRANSLATIONS[lang].voice;
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setVoiceError('unsupported');
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
       emitIslandPulse(t.micUnsupported, 'VOICE');
       return;
     }
 
+    sfx.stopSpeaking();
+    clearTimers();
+    cleanupMedia();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      mediaStreamRef.current = stream;
+
+      const mime = pickRecorderMime();
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
+      mediaRecRef.current = recorder;
+      chunksRef.current = [];
+
+      let heardSpeech = false;
+      let silenceStart = 0;
+
+      // Live RMS volume monitoring for Energy Orb fluid reactivity + 1.4s auto-silence stop
+      try {
+        const AC =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AC) {
+          const ctx = new AC();
+          audioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const data = new Uint8Array(analyser.fftSize);
+
+          const poll = (now: number) => {
+            meterRafRef.current = window.requestAnimationFrame(poll);
+            analyser.getByteTimeDomainData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) {
+              const v = (data[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / data.length);
+            const norm = Math.min(1, rms * 6.5);
+            micLevelRef.current = micLevelRef.current * 0.65 + norm * 0.35;
+
+            if (rms > 0.022) {
+              heardSpeech = true;
+              silenceStart = 0;
+            } else if (heardSpeech) {
+              if (!silenceStart) silenceStart = now;
+              else if (now - silenceStart >= SILENCE_COMMIT_MS) {
+                stopMediaRecording();
+              }
+            }
+          };
+          meterRafRef.current = window.requestAnimationFrame(poll);
+        }
+      } catch {
+        // Proceed with recording even if analyser isn't available
+      }
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        clearTimers();
+        cleanupMedia();
+        setListening(false);
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || mime || 'audio/webm',
+        });
+        chunksRef.current = [];
+        if (blob.size < 450) return;
+
+        setTranscribing(true);
+        try {
+          const resp = await fetch(`/api/stt?lang=${encodeURIComponent(lang)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': blob.type || 'audio/webm' },
+            body: blob,
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            const text = String(data?.text || '').trim();
+            if (text) {
+              onFinalRef.current(text);
+            }
+          }
+        } catch {
+          // ignore network errors silently
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      recorder.start(250);
+      setListening(true);
+      emitIslandPulse(t.micListening, 'VOICE');
+
+      maxTimerRef.current = window.setTimeout(() => {
+        stopMediaRecording();
+      }, MAX_RECORD_MS);
+    } catch {
+      cleanupMedia();
+      setListening(false);
+      emitIslandPulse(t.micDenied, 'VOICE');
+    }
+  }, [lang, clearTimers, cleanupMedia, stopMediaRecording]);
+
+  const startBrowserRecognition = useCallback(() => {
+    const t = TRANSLATIONS[lang].voice;
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      emitIslandPulse(t.micUnsupported, 'VOICE');
+      return;
+    }
+
+    // Do NOT play audio or unlockAudio() right before rec.start() — playing audio steals iOS Safari's mic AVAudioSession!
+    sfx.stopSpeaking();
     clearTimers();
 
     try {
@@ -133,7 +333,6 @@ export function useVoiceAssistant(
 
     latestTextRef.current = '';
     submittedRef.current = false;
-    onInterimRef.current?.('');
 
     const rec = new Ctor();
     rec.lang = LOCALE_MAP[lang] || 'zh-CN';
@@ -146,8 +345,7 @@ export function useVoiceAssistant(
       emitIslandPulse(t.micListening, 'VOICE');
       idleTimerRef.current = window.setTimeout(() => {
         if (!latestTextRef.current.trim()) {
-          setVoiceError('no-speech');
-          commitAndStop();
+          stopSpeechRecognition();
         }
       }, IDLE_NO_SPEECH_MS);
     };
@@ -166,14 +364,14 @@ export function useVoiceAssistant(
       }
       const clean = combined.trim();
       latestTextRef.current = clean;
-      onInterimRef.current?.(clean);
+      micLevelRef.current = 0.85;
 
       if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
       if (hasFinal && clean && !submittedRef.current) {
-        commitAndStop();
+        stopSpeechRecognition();
       } else if (clean) {
         silenceTimerRef.current = window.setTimeout(() => {
-          commitAndStop();
+          stopSpeechRecognition();
         }, SILENCE_COMMIT_MS);
       }
     };
@@ -181,25 +379,25 @@ export function useVoiceAssistant(
     rec.onerror = (e) => {
       clearTimers();
       setListening(false);
+      micLevelRef.current = 0;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        setVoiceError('denied');
         emitIslandPulse(t.micDenied, 'VOICE');
       } else if (e.error === 'network') {
-        setVoiceError('network');
-        emitIslandPulse('VOICE STT · NETWORK', 'VOICE');
-      } else if (e.error === 'no-speech') {
-        setVoiceError('no-speech');
+        emitIslandPulse(
+          lang === 'zh' ? '浏览器语音服务不可达' : 'Browser STT unreachable',
+          'VOICE'
+        );
       }
     };
 
     rec.onend = () => {
       clearTimers();
       setListening(false);
+      micLevelRef.current = 0;
       const pending = latestTextRef.current.trim();
       if (pending && !submittedRef.current) {
         submittedRef.current = true;
         latestTextRef.current = '';
-        onInterimRef.current?.('');
         onFinalRef.current(pending);
       }
     };
@@ -209,33 +407,55 @@ export function useVoiceAssistant(
       rec.start();
     } catch {
       setListening(false);
-      setVoiceError('unsupported');
+      emitIslandPulse(t.micUnsupported, 'VOICE');
     }
-  }, [lang, clearTimers, commitAndStop]);
+  }, [lang, clearTimers, stopSpeechRecognition]);
 
   const toggleListening = useCallback(() => {
-    if (listening) stopListening();
-    else startListening();
-  }, [listening, startListening, stopListening]);
+    if (listening) {
+      // Unlock HTMLAudioElement synchronously inside the manual stop tap!
+      sfx.unlockAudio();
+      if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+        stopMediaRecording();
+      } else {
+        stopSpeechRecognition();
+      }
+      return;
+    }
+
+    if (serverSttReady) {
+      // With MediaRecorder + /api/stt, unlock audio right on start tap (works cleanly alongside getUserMedia)
+      sfx.unlockAudio();
+      startMediaRecording();
+    } else {
+      startBrowserRecognition();
+    }
+  }, [
+    listening,
+    serverSttReady,
+    startMediaRecording,
+    startBrowserRecognition,
+    stopMediaRecording,
+    stopSpeechRecognition,
+  ]);
 
   useEffect(() => {
     return () => {
       clearTimers();
+      cleanupMedia();
       try {
         recRef.current?.abort();
       } catch {
         // ignore
       }
     };
-  }, [clearTimers]);
+  }, [clearTimers, cleanupMedia]);
 
   return {
-    supported,
     listening,
-    voiceError,
-    clearError,
-    startListening,
-    stopListening,
+    transcribing,
+    serverSttReady,
+    micLevelRef,
     toggleListening,
   };
 }

@@ -37,7 +37,7 @@ import {
 import { ScrambleText } from './components/ScrambleText';
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
 import { TRANSLATIONS } from './i18n/translations';
-import { useKuiAgent, type TurnCompleteInfo } from './hooks/useKuiAgent';
+import { useKuiAgent } from './hooks/useKuiAgent';
 import { useVoiceAssistant } from './hooks/useVoiceAssistant';
 import { sfx } from './utils/sfx';
 import type {
@@ -126,11 +126,10 @@ export default function App() {
   const spotRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const navTimerRef = useRef<number | null>(null);
-  const bubbleTimerRef = useRef<number | null>(null);
-  const [interimText, setInterimText] = useState('');
+  const voiceAbortRef = useRef<AbortController | null>(null);
+  const voiceHistoryRef = useRef<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
-  const [voiceBubbleText, setVoiceBubbleText] = useState('');
-  const [voiceMood, setVoiceMood] = useState<VoiceMood>('cheerful');
+  const [voiceBusy, setVoiceBusy] = useState(false);
 
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
@@ -170,89 +169,142 @@ export default function App() {
   const handleSpeakTurn = useCallback(
     (turnId: string, text: string, mood: VoiceMood = 'cheerful') => {
       sfx.unlockAudio();
-      setVoiceMood(mood);
-      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       sfx.speakText(text, lang, mood, (isSpk) => {
         setSpeakingTurnId(isSpk ? turnId : null);
-        if (!isSpk) {
-          bubbleTimerRef.current = window.setTimeout(() => {
-            setVoiceBubbleText('');
-          }, 5500);
-        }
       });
     },
     [lang]
   );
 
   const handleStopSpeaking = useCallback(() => {
+    voiceAbortRef.current?.abort();
     sfx.stopSpeaking();
     setSpeakingTurnId(null);
+    setVoiceBusy(false);
   }, []);
 
-  const handleTurnComplete = useCallback(
-    (info: TurnCompleteInfo) => {
-      if (info.voiceMode && info.text) {
-        setVoiceBubbleText(info.text);
-        setVoiceMood(info.mood);
-        if (info.hasComponent) {
-          navigate('home');
+  // Dedicated voice-only AI turn: NEVER switches to ChatWorkspace & ZERO popup tip bubbles!
+  const askVoiceDirect = useCallback(
+    async (spokenText: string) => {
+      const prompt = spokenText.trim();
+      if (!prompt) return;
+
+      voiceAbortRef.current?.abort();
+      const controller = new AbortController();
+      voiceAbortRef.current = controller;
+      setVoiceBusy(true);
+
+      let replyText = '';
+      let replyMood: VoiceMood = 'cheerful';
+
+      try {
+        const resp = await fetch('/api/agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            history: voiceHistoryRef.current.slice(-6),
+            lang,
+            voiceMode: true,
+          }),
+          signal: controller.signal,
+        });
+        if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        const validRoutes: PageRoute[] = ['home', 'sites', 'projects', 'writing', 'lab', 'about'];
+        const validMoods: VoiceMood[] = ['cheerful', 'excited', 'cozy', 'playful', 'shy'];
+
+        const handlePacket = (eventName: string, rawData: string) => {
+          let data: Record<string, unknown>;
+          try {
+            data = JSON.parse(rawData);
+          } catch {
+            return;
+          }
+          if (eventName === 'mood' && validMoods.includes(data.mood as VoiceMood)) {
+            replyMood = data.mood as VoiceMood;
+          } else if (eventName === 'token' && typeof data.delta === 'string') {
+            replyText += data.delta;
+          } else if (eventName === 'action') {
+            if (data.type === 'set_theme' && (data.value === 'light' || data.value === 'dark')) {
+              handleAgentAction({ type: 'set_theme', value: data.value });
+            } else if (
+              data.type === 'navigate' &&
+              validRoutes.includes(data.value as PageRoute)
+            ) {
+              handleAgentAction({
+                type: 'navigate',
+                value: data.value as PageRoute,
+                delayMs: typeof data.delayMs === 'number' ? data.delayMs : 1100,
+              });
+            } else if (data.type === 'cycle_ambient') {
+              handleAgentAction({ type: 'cycle_ambient' });
+            }
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const packets = buffer.split('\n\n');
+          buffer = packets.pop() || '';
+          for (const packet of packets) {
+            let eventName = 'message';
+            const lines: string[] = [];
+            for (const line of packet.split('\n')) {
+              if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) lines.push(line.slice(5).trim());
+            }
+            if (lines.length > 0) handlePacket(eventName, lines.join('\n'));
+          }
         }
-        handleSpeakTurn(info.id, info.text, info.mood);
+
+        setVoiceBusy(false);
+        const cleanReply = replyText.trim();
+        if (cleanReply) {
+          voiceHistoryRef.current = [
+            ...voiceHistoryRef.current.slice(-4),
+            { role: 'user', content: prompt },
+            { role: 'assistant', content: cleanReply },
+          ];
+          sfx.speakText(cleanReply, lang, replyMood, (isSpk) => {
+            setSpeakingTurnId(isSpk ? `voice-${Date.now()}` : null);
+          });
+        }
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') {
+          setVoiceBusy(false);
+        }
       }
     },
-    [handleSpeakTurn, navigate]
+    [lang, handleAgentAction]
   );
 
-  const { turns, coreState, ask, resetChat } = useKuiAgent(
-    handleAgentAction,
-    lang,
-    handleTurnComplete
-  );
+  const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
 
-  const { listening, voiceError, clearError, toggleListening } = useVoiceAssistant(
+  const { listening, transcribing, micLevelRef, toggleListening } = useVoiceAssistant(
     lang,
     (spokenText) => {
-      setInterimText('');
-      setVoiceBubbleText('');
-      setShowMeGuide(false);
-      try {
-        window.sessionStorage.setItem('kui-me-guided', '1');
-      } catch {
-        // ignore
-      }
-      ask(spokenText, { voiceMode: true });
-    },
-    (partial) => {
-      setInterimText(partial);
+      askVoiceDirect(spokenText);
     }
-  );
-
-  const handleVoiceTextSubmit = useCallback(
-    (text: string) => {
-      sfx.unlockAudio();
-      clearError();
-      setVoiceBubbleText('');
-      setShowMeGuide(false);
-      try {
-        window.sessionStorage.setItem('kui-me-guided', '1');
-      } catch {
-        // ignore
-      }
-      ask(text, { voiceMode: true });
-    },
-    [ask, clearError]
   );
 
   const effectiveCoreState: CoreState = listening
     ? 'listening'
     : speakingTurnId
       ? 'speaking'
-      : coreState;
+      : transcribing || voiceBusy
+        ? 'thinking'
+        : coreState;
 
   useEffect(() => {
     return () => {
       if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
-      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      voiceAbortRef.current?.abort();
     };
   }, []);
 
@@ -698,7 +750,6 @@ export default function App() {
               onAsk={ask}
               onReset={() => {
                 handleStopSpeaking();
-                setVoiceBubbleText('');
                 resetChat();
               }}
               onNavigate={navigate}
@@ -736,18 +787,10 @@ export default function App() {
         theme={theme}
         lang={lang}
         coreState={effectiveCoreState}
-        mood={voiceMood}
-        interimText={interimText}
-        voiceBubbleText={voiceBubbleText}
-        voiceError={voiceError}
+        micLevelRef={micLevelRef}
         inChat={inChat}
         onToggleMic={toggleListening}
         onStopSpeaking={handleStopSpeaking}
-        onDismissBubble={() => {
-          clearError();
-          setVoiceBubbleText('');
-        }}
-        onVoiceTextSubmit={handleVoiceTextSubmit}
       />
 
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
