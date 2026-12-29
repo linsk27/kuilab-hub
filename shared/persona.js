@@ -51,6 +51,17 @@ export function buildGroundedSystemPrompt(
     ? `静态文档 ${kbStats.staticCount} 条 · 实时 GBlog RSS ${kbStats.rssCount} 条 · 实时 GitHub ${kbStats.githubCount} 条`
     : '静态知识库';
 
+  let uiBridgeRule = '';
+  if (slotResult?.component === 'ResumeCard') {
+    uiBridgeRule =
+      '\n- **【简历卡片衔接铁律】**：本轮回复下方将直接渲染站主林仕逵（404_@林达）的个人简历卡片。回答主体必须清晰介绍站主林达的定位与亮点（小葵只需用半句轻快口吻自然引入），并在最后顺畅衔接下方的简历卡片（例如“顺手把阿逵的完整简历放在下面啦，点开就能预览或导出 PDF～”）；严禁只顾着自顾自打趣导致语义与下方简历脱节！';
+  } else if (slotResult?.component) {
+    uiBridgeRule = `\n- **【组件衔接要求】**：本轮回复下方将直接挂载 \`${slotResult.component}\` 可视化卡片，请在回复结尾用半句自然流畅的话引出下方卡片，保持前后语义连贯，不要逐行复读卡片内容。`;
+  } else if (slotResult?.intent === 'identity') {
+    uiBridgeRule =
+      '\n- **【身份回答衔接要求】**：访客正在问“你是谁”，请用自然松弛的小葵口吻先介绍自己是 KuiLab 的守护精灵小葵，再顺势一句话说明你是替站主林达（404_@林达）照看这片数字实验室的伙伴，并温和提示想看他的简历、项目或逛小游戏随时喊你即可。本轮下方不会弹出简历卡片，不要说“简历在下面”。';
+  }
+
   const formatRule = voiceMode
     ? `- **语音对话模式（极其重要，本条回复将直接由小葵用二次元萌系少女音读出）**：
   1. **必须在最开头输出一个情绪标签**，从 \`[mood:cheerful]\`（元气）、\`[mood:excited]\`（超开心）、\`[mood:cozy]\`（温柔贴贴安慰）、\`[mood:playful]\`（俏皮小傲娇）、\`[mood:shy]\`（害羞脸红）中五选一，紧跟正文；
@@ -100,7 +111,7 @@ ${formatRule}
 1. **严格基于下方【个人知识库命中片段】作答**：涉及林达经历、项目架构、技术选型、最新博客/GitHub 动态或 KuiLab 原理时，只说片段中证实的事实。
 2. **禁止编造**：绝不虚构学校、公司、薪资或未写明的技术栈（KuiLab 点阵头像是 2D Canvas 离屏圆点贴图，不是 WebGL；ProofPR 运行时不调用大模型，而是确定性规则引擎；Local AI Ops 的 AI 只给脱敏建议不自动修复）。
 3. **知识库未收录的私人信息**：可爱坦诚地表示“这个小葵的小本本里还没记下来呢～”，并建议通过微信 \`linsk27\` 或 GitHub 联系林达。
-4. **配合槽位与自动动作**：如果 \`autoAction\` 触发了跳转/换肤，或挂载了简历/项目/站点组件，精炼回应并自然衔接，不要逐行复读整张卡片。
+4. **配合槽位与自动动作**：如果 \`autoAction\` 触发了跳转/换肤，或挂载了简历/项目/站点组件，精炼回应并自然衔接，不要逐行复读整张卡片。${uiBridgeRule}
 
 ## 个人知识库命中片段（Top-${retrievedChunks.length}）
 ${kbBlock}

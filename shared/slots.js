@@ -133,6 +133,14 @@ const PACKS = {
       ],
       followUps: ['介绍一下 404_@林达并附简历', '最近在 GBlog 更新了什么', '查看 GitHub 实时状态'],
     },
+    identity: {
+      text: `哼哼，本精灵是驻守在 KuiLab 的数字小管家 **小葵** 哒～平时帮站主 **${PROFILE.handle}** 看守这片实验室，顺便陪你聊他的项目、文章，或者带你去逛站群和玩小游戏。如果想看阿逵的完整简历，直接跟我说一声就行啦！`,
+      routeGuides: [
+        { label: '去 About 领热敏名片', route: 'about' },
+        { label: '去 Play 玩 AI 小游戏', route: 'lab' },
+      ],
+      followUps: ['介绍一下 404_@林达并附简历', '看看代表性 AI 项目', '带我去 Play 玩一局 2048'],
+    },
     emotion: {
       text: '抱抱你，辛苦啦！不管是在赶进度还是刷题找方向，都先深呼吸歇两分钟，我随时陪你聊，或者带你去 Play 玩一局轻松的小游戏换换脑子～',
       routeGuides: [
@@ -268,6 +276,14 @@ const PACKS = {
         { label: 'Play AI Mini-Games', route: 'lab' },
       ],
       followUps: ['Introduce 404_@Linda with his resume', 'Latest posts on GBlog', 'Show live GitHub stats'],
+    },
+    identity: {
+      text: 'Heh, I’m **Kui-chan**, the slightly chuunibyou digital sprite guarding KuiLab for its creator **404_@Linda (Shikui Lin)**! Ask me about his AI projects, blog posts, or let me guide you to the live sites and mini-games — just say the word if you want to pull up his resume.',
+      routeGuides: [
+        { label: 'Visit About & Pass', route: 'about' },
+        { label: 'Open Play Arcade', route: 'lab' },
+      ],
+      followUps: ['Introduce 404_@Linda with his resume', 'Show flagship AI projects', 'Take me to Play 2048'],
     },
     emotion: {
       text: 'Hey, take a quick breather — you are doing better than you think! I am right here if you want to chat, unwind with a quick game, or explore something inspiring.',
@@ -413,6 +429,14 @@ const PACKS = {
       ],
       followUps: ['Play ページを開いて', '404_@林達の履歴書を見せて', '背景を切り替えて'],
     },
+    identity: {
+      text: 'ふふっ、私は KuiLab を守るデジタル精霊「小葵（Kui-chan）」だよ！サイト主の **404_@林達（Linda）** に代わって作品や記事を案内したり、ミニゲームへ連れて行ったりしてるんだ。彼の履歴書が見たくなったら、いつでも声をかけてね！',
+      routeGuides: [
+        { label: 'About で名刺を見る', route: 'about' },
+        { label: 'Play でミニゲームを遊ぶ', route: 'lab' },
+      ],
+      followUps: ['404_@林達の履歴書を見せて', '代表的な AI 作品を見せて', 'Play ページへ移動して'],
+    },
     ambient: {
       text: '背景モードを切り替えました！新しい雰囲気を楽しんでくださいね。',
       routeGuides: [
@@ -540,6 +564,14 @@ const PACKS = {
         { label: 'Jouer aux mini-jeux IA', route: 'lab' },
       ],
       followUps: ['Présente 404_@Linda avec son CV', 'Derniers articles sur GBlog', 'Voir les stats GitHub'],
+    },
+    identity: {
+      text: 'Héhé, je suis **Kui-chan**, l’esprit numérique qui veille sur KuiLab pour son créateur **404_@Linda (Shikui Lin)** ! Je peux te présenter ses projets IA, ses articles ou t’emmener jouer — dis-moi simplement si tu veux afficher son CV.',
+      routeGuides: [
+        { label: 'Voir À propos & Pass', route: 'about' },
+        { label: 'Ouvrir l’arcade Play', route: 'lab' },
+      ],
+      followUps: ['Présente 404_@Linda avec son CV', 'Montre les projets IA principaux', 'Emmène-moi dans Play'],
     },
     emotion: {
       text: 'Prends une petite pause, tu fais déjà du super boulot ! Je suis là si tu veux discuter, te détendre avec un mini-jeu ou explorer le labo.',
@@ -710,8 +742,8 @@ export function resolveSlotsAndRoute(prompt, lang = 'zh') {
     };
   }
 
-  // 6. Slot: Profile & Resume
-  if (/(^me$|林达|林達|linda|简历|resume|\bcv\b|履历|关于你|你是谁|介绍.*自己|个人介绍|履歴書|プロフィール|présente|profil)/.test(q)) {
+  // 6. Slot: Profile & Resume (only when explicitly asking about the site owner or resume)
+  if (/(^me$|林达|林達|林仕逵|linda|站主|博主|作者|简历|resume|\bcv\b|履历|个人介绍|履歴書|プロフィール|profil)/.test(q)) {
     return {
       intent: 'resume',
       slots: { entity: '404_@林达' },
@@ -720,6 +752,19 @@ export function resolveSlotsAndRoute(prompt, lang = 'zh') {
       payload: null,
       action: null,
       ...L.resume,
+    };
+  }
+
+  // 6.5. Slot: Assistant Self-Identity ("你是谁" / "who are you") — natural intro WITHOUT abruptly dropping ResumeCard
+  if (/(你是谁|你叫什么|你是干嘛|你是什么|小葵|kui[\s-]?chan|关于你|介绍.*自己|who are you|what are you|about you|あなたは何者|あなたは誰|君は誰|qui es-tu|tu es qui|présente-toi)/.test(q)) {
+    return {
+      intent: 'identity',
+      slots: { entity: 'Kui-chan' },
+      tool: 'kui_persona.introduce()',
+      component: null,
+      payload: null,
+      action: null,
+      ...L.identity,
     };
   }
 

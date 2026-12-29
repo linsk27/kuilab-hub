@@ -149,7 +149,17 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     };
   }, []);
 
+  const hidden = isMobile && hideOnMobile;
+
   useEffect(() => {
+    if (hidden) {
+      setHovered(false);
+      setHoverLang(null);
+    }
+  }, [hidden]);
+
+  useEffect(() => {
+    if (hidden) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -234,7 +244,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
         // ignore
       }
     };
-  }, [theme, lang, isMobile]);
+  }, [theme, lang, isMobile, hidden]);
 
   const enterZone = () => {
     if (isMobile) return;
@@ -274,7 +284,7 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     selectLanguage(next);
   };
 
-  if (isMobile && hideOnMobile) return null;
+  if (hidden) return null;
 
   return (
     <div
