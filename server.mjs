@@ -7,6 +7,7 @@ import { handleGblogRequest } from './api/gblog.js';
 import { handleGeoRequest } from './api/geo.js';
 import { handleGithubRequest } from './api/github.js';
 import { handleGuestbookRequest } from './api/guestbook.js';
+import { handleTtsRequest } from './api/tts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
@@ -77,6 +78,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/geo') return handleGeoRequest(req, res);
   if (urlPath === '/api/github') return handleGithubRequest(req, res);
   if (urlPath === '/api/guestbook') return handleGuestbookRequest(req, res);
+  if (urlPath === '/api/tts') return handleTtsRequest(req, res);
 
   // Static file serving from dist/ with SPA fallback
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');

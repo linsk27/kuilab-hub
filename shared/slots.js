@@ -133,6 +133,30 @@ const PACKS = {
       ],
       followUps: ['介绍一下 404_@林达并附简历', '最近在 GBlog 更新了什么', '查看 GitHub 实时状态'],
     },
+    emotion: {
+      text: '抱抱你，辛苦啦！不管是在赶进度还是刷题找方向，都先深呼吸歇两分钟，我随时陪你聊，或者带你去 Play 玩一局轻松的小游戏换换脑子～',
+      routeGuides: [
+        { label: '去 Play 玩一局放松一下', route: 'lab' },
+        { label: '去 Sites 看看面试边注', route: 'sites' },
+      ],
+      followUps: ['带我去玩 2048 放松一下', '夸夸我给我加加油', '介绍一下 404_@林达'],
+    },
+    ambient: {
+      text: '好呀，已经帮你切换了一套新的动态背景，看看这次的氛围喜不喜欢～',
+      routeGuides: [
+        { label: '去 Play 体验互动玩具', route: 'lab' },
+        { label: '去 About 甩物理标签墙', route: 'about' },
+      ],
+      followUps: ['再换一个背景', '切回纯白浅色模式', '带我去玩游戏'],
+    },
+    navConfirm: {
+      lab: '好呀，这就带你去 Play 游戏区放松一下，2048、弹球和落沙都给你备好啦！',
+      sites: '没问题，马上带你去 Sites 线上站群，4 个站点可以直接切换体验～',
+      writing: '好嘞，这就带你去 Writing 博客区看看林达最近的技术复盘。',
+      projects: '走起，带你去 GitHub 与作品页逛逛他的核心项目！',
+      about: '好呀，这就带你去 About 页领一张热敏名片，顺便可以画个签名留念～',
+      home: '好呀，已经带你回到 KUI LAB 首页，随时可以继续和我聊。',
+    },
   },
 
   en: {
@@ -244,6 +268,30 @@ const PACKS = {
         { label: 'Play AI Mini-Games', route: 'lab' },
       ],
       followUps: ['Introduce 404_@Linda with his resume', 'Latest posts on GBlog', 'Show live GitHub stats'],
+    },
+    emotion: {
+      text: 'Hey, take a quick breather — you are doing better than you think! I am right here if you want to chat, unwind with a quick game, or explore something inspiring.',
+      routeGuides: [
+        { label: 'Take a Break in Play', route: 'lab' },
+        { label: 'Explore Live Sites', route: 'sites' },
+      ],
+      followUps: ['Take me to Play 2048', 'Switch to Light mode', 'Introduce 404_@Linda'],
+    },
+    ambient: {
+      text: 'Done! Switched the ambient canvas to a fresh vibe for you.',
+      routeGuides: [
+        { label: 'Open Play Arcade', route: 'lab' },
+        { label: 'Visit About Page', route: 'about' },
+      ],
+      followUps: ['Cycle background again', 'Take me to Play', 'Show live sites'],
+    },
+    navConfirm: {
+      lab: 'You got it! Taking you over to the Play arcade for a fun break right now.',
+      sites: 'On it! Jumping straight to the Sites hub so you can explore all four live apps.',
+      writing: 'Sure thing! Heading over to the Writing feed to check out recent posts.',
+      projects: 'Let’s go! Opening the GitHub & Projects showcase for you now.',
+      about: 'Heading to the About page — grab a thermal pass or leave a hand-drawn signature!',
+      home: 'Welcome back home! I am right here whenever you want to chat.',
     },
   },
 
@@ -357,6 +405,30 @@ const PACKS = {
       ],
       followUps: ['404_@林達のプロフィールと履歴書', 'GBlog の最新記事は？', 'GitHub の活動を見る'],
     },
+    emotion: {
+      text: 'お疲れさまです！少しひと息つきませんか？おしゃべりでも、Play のミニゲームで気分転換でも、いつでも付き合いますよ。',
+      routeGuides: [
+        { label: 'Play で気分転換する', route: 'lab' },
+        { label: 'Sites を覗いてみる', route: 'sites' },
+      ],
+      followUps: ['Play ページを開いて', '404_@林達の履歴書を見せて', '背景を切り替えて'],
+    },
+    ambient: {
+      text: '背景モードを切り替えました！新しい雰囲気を楽しんでくださいね。',
+      routeGuides: [
+        { label: 'Play ページを開く', route: 'lab' },
+        { label: 'About ページへ', route: 'about' },
+      ],
+      followUps: ['もう一度背景を変える', 'Play ページへ移動して', '公開サイトを見る'],
+    },
+    navConfirm: {
+      lab: '了解です！さっそく Play のミニゲームコーナーへご案内しますね。',
+      sites: 'はい！4 つの公開アプリを体験できる Sites ページへ移動します。',
+      writing: '了解です！最新記事が並ぶ Writing ページを開きますね。',
+      projects: 'はい！GitHub と作品一覧ページへ移動します。',
+      about: 'About ページへご案内します！名刺や手書きサイン壁もぜひ楽しんでください。',
+      home: 'ホーム画面に戻りました！いつでも気軽に話しかけてくださいね。',
+    },
   },
 
   fr: {
@@ -469,6 +541,30 @@ const PACKS = {
       ],
       followUps: ['Présente 404_@Linda avec son CV', 'Derniers articles sur GBlog', 'Voir les stats GitHub'],
     },
+    emotion: {
+      text: 'Prends une petite pause, tu fais déjà du super boulot ! Je suis là si tu veux discuter, te détendre avec un mini-jeu ou explorer le labo.',
+      routeGuides: [
+        { label: 'Pause détente dans Play', route: 'lab' },
+        { label: 'Explorer Sites', route: 'sites' },
+      ],
+      followUps: ['Emmène-moi dans Play', 'Change le fond', 'Présente 404_@Linda'],
+    },
+    ambient: {
+      text: 'C’est fait ! J’ai changé l’ambiance du fond interactif pour toi.',
+      routeGuides: [
+        { label: 'Ouvrir Play', route: 'lab' },
+        { label: 'Voir À propos', route: 'about' },
+      ],
+      followUps: ['Changer encore le fond', 'Ouvrir les jeux', 'Voir les sites en ligne'],
+    },
+    navConfirm: {
+      lab: 'Avec plaisir ! Je t’emmène tout de suite dans l’espace Play pour te détendre.',
+      sites: 'C’est parti ! Direction la page Sites pour tester les 4 applications en ligne.',
+      writing: 'Tout de suite ! J’ouvre la section Articles pour parcourir les derniers billets.',
+      projects: 'En route vers GitHub et les projets phares !',
+      about: 'Direction À propos — tu peux y récupérer un pass thermique ou laisser ta signature !',
+      home: 'Te voilà de retour à l’accueil ! Parle-moi quand tu veux.',
+    },
   },
 };
 
@@ -478,6 +574,60 @@ const PACKS = {
 export function resolveSlotsAndRoute(prompt, lang = 'zh') {
   const q = String(prompt || '').toLowerCase().trim();
   const L = PACKS[lang] || PACKS.zh;
+  const wantsNav =
+    /(带我去|带我到|跳转|切到|切换.*页|打开|去玩|去逛|去看看|回到首页|返回首页|回首页|take me|go to|navigate|open |jump to|開いて|行って|移動|連れて|ouvre|emmène|va sur|direction)/.test(
+      q
+    );
+
+  // 0. Direct Voice/Text Smart Navigation & Ambient Controls
+  if (/(换.*背景|切换.*背景|背景.*换|cycle background|switch background|背景.*切替|背景.*変|change.*fond)/.test(q)) {
+    return {
+      intent: 'ambient',
+      slots: { action: 'cycle_ambient' },
+      tool: 'ui.cycle_ambient()',
+      component: null,
+      payload: null,
+      action: { type: 'cycle_ambient' },
+      ...L.ambient,
+    };
+  }
+
+  if (wantsNav) {
+    let targetRoute = null;
+    if (/(首页|主页|home|ホーム|accueil)/.test(q)) targetRoute = 'home';
+    else if (/(游戏|play|2048|弹球|落沙|沙盘|ascii|放松|ゲーム|jeux|arcade)/.test(q))
+      targetRoute = 'lab';
+    else if (/(站点|站群|sites|面试边注|大肥鱼|signal|サイト|sites en ligne)/.test(q))
+      targetRoute = 'sites';
+    else if (/(关于|about|名片|签名墙|留言|物理墙|プロフィール|à propos|signature)/.test(q))
+      targetRoute = 'about';
+    else if (/(文章|博客|writing|gblog|記事|articles)/.test(q)) targetRoute = 'writing';
+    else if (/(项目|作品|github|work|プロジェクト|projets)/.test(q)) targetRoute = 'projects';
+
+    if (targetRoute) {
+      return {
+        intent: 'navigate',
+        slots: { route: targetRoute },
+        tool: `router.navigate("${targetRoute}")`,
+        component: null,
+        payload: null,
+        action: { type: 'navigate', value: targetRoute, delayMs: 1100 },
+        text: L.navConfirm[targetRoute],
+        routeGuides:
+          targetRoute === 'lab'
+            ? L.play.routeGuides
+            : targetRoute === 'sites'
+              ? L.sites.routeGuides
+              : L.general.routeGuides,
+        followUps:
+          targetRoute === 'lab'
+            ? L.play.followUps
+            : targetRoute === 'sites'
+              ? L.sites.followUps
+              : L.general.followUps,
+      };
+    }
+  }
 
   // 1. Direct UI Control Slot: Theme Switch
   if (/(浅色|白底|白天|light mode|切白|ライト|mode clair)/.test(q)) {
@@ -651,6 +801,24 @@ export function resolveSlotsAndRoute(prompt, lang = 'zh') {
       payload: null,
       action: null,
       ...L.architecture,
+    };
+  }
+
+  // 11.5. Slot: Emotional Care / Greetings / Warm Companion Banter
+  if (
+    /(你好|嗨|哈喽|在吗|好累|累了|压力|焦虑|迷茫|紧张|无聊|开心|难过|夸夸|加油|真好看|好酷|厉害|谢谢|辛苦|hello|hi\b|hey\b|tired|stressed|bored|anxious|thanks|awesome|こんにちは|疲れ|ありがとう|bonjour|fatigué|merci)/.test(
+      q
+    ) &&
+    q.length <= 42
+  ) {
+    return {
+      intent: 'emotion',
+      slots: { mood: 'warm' },
+      tool: 'kui_voice.empathy()',
+      component: null,
+      payload: null,
+      action: null,
+      ...L.emotion,
     };
   }
 

@@ -194,6 +194,18 @@ export interface TranslationPack {
     play: string;
     aiThinking: string;
     aiStreaming: string;
+    aiListening: string;
+    aiSpeaking: string;
+  };
+  voice: {
+    micStart: string;
+    micStop: string;
+    micListening: string;
+    micUnsupported: string;
+    micDenied: string;
+    readAloud: string;
+    stopReading: string;
+    routeToastPrefix: string;
   };
   context: {
     me: string;
@@ -403,6 +415,18 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       play: 'Play 游戏',
       aiThinking: 'KUI · 检索知识库…',
       aiStreaming: 'KUI · 流式生成中',
+      aiListening: 'KUI · 聆听中…',
+      aiSpeaking: 'KUI · 语音回复中',
+    },
+    voice: {
+      micStart: '语音对话（支持语音跳转与聊天）',
+      micStop: '停止聆听',
+      micListening: '正在聆听，请说话…',
+      micUnsupported: '当前浏览器暂不支持语音输入',
+      micDenied: '请允许麦克风权限',
+      readAloud: '朗读',
+      stopReading: '停止',
+      routeToastPrefix: '即将前往',
     },
     context: {
       me: '认识 Linda · 附简历',
@@ -611,6 +635,18 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       play: 'Play Arcade',
       aiThinking: 'KUI · Searching KB…',
       aiStreaming: 'KUI · Streaming',
+      aiListening: 'KUI · Listening…',
+      aiSpeaking: 'KUI · Speaking',
+    },
+    voice: {
+      micStart: 'Voice Assistant (speak to chat or navigate)',
+      micStop: 'Stop listening',
+      micListening: 'Listening — speak now…',
+      micUnsupported: 'Voice input unavailable in this browser',
+      micDenied: 'Microphone permission needed',
+      readAloud: 'Listen',
+      stopReading: 'Stop',
+      routeToastPrefix: 'Jumping to',
     },
     context: {
       me: 'About Linda · Resume',
@@ -847,6 +883,18 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       play: 'ミニゲーム',
       aiThinking: 'KUI · 知識ベース検索中…',
       aiStreaming: 'KUI · 生成中',
+      aiListening: 'KUI · 聞き取り中…',
+      aiSpeaking: 'KUI · 音声応答中',
+    },
+    voice: {
+      micStart: '音声アシスタント（話してチャットや移動）',
+      micStop: '聞き取り停止',
+      micListening: 'どうぞ話してください…',
+      micUnsupported: 'このブラウザは音声入力に未対応です',
+      micDenied: 'マイクの権限を許可してください',
+      readAloud: '読み上げ',
+      stopReading: '停止',
+      routeToastPrefix: '移動中',
     },
     context: {
       me: 'Linda について · 履歴書',
@@ -1083,6 +1131,18 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       play: 'Espace Jeux',
       aiThinking: 'KUI · Recherche KB…',
       aiStreaming: 'KUI · Génération',
+      aiListening: 'KUI · Écoute…',
+      aiSpeaking: 'KUI · Réponse vocale',
+    },
+    voice: {
+      micStart: 'Assistant vocal (parler ou naviguer)',
+      micStop: 'Arrêter l’écoute',
+      micListening: 'J’écoute, parlez…',
+      micUnsupported: 'Reconnaissance vocale indisponible ici',
+      micDenied: 'Autorisation micro requise',
+      readAloud: 'Écouter',
+      stopReading: 'Arrêter',
+      routeToastPrefix: 'Direction',
     },
     context: {
       me: 'À propos de Linda · CV',

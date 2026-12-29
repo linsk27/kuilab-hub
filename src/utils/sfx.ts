@@ -25,6 +25,9 @@ class SoundEngine {
   private vinylStep = 0;
   private voiceCache = new Map<string, HTMLAudioElement>();
   private activeVoice: HTMLAudioElement | null = null;
+  private ttsAbort: AbortController | null = null;
+  private activeObjectUrl: string | null = null;
+  private onSpeakState: ((speaking: boolean) => void) | null = null;
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
@@ -191,16 +194,102 @@ class SoundEngine {
     this.tick(isWall ? 340 : 540, isWall ? 0.025 : 0.042);
   }
 
+  /** Stop any currently playing voice greeting or AI spoken reply immediately (barge-in friendly) */
+  public stopSpeaking() {
+    if (this.ttsAbort) {
+      this.ttsAbort.abort();
+      this.ttsAbort = null;
+    }
+    if (this.activeVoice) {
+      try {
+        this.activeVoice.pause();
+        this.activeVoice.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      this.activeVoice = null;
+    }
+    if (this.activeObjectUrl) {
+      URL.revokeObjectURL(this.activeObjectUrl);
+      this.activeObjectUrl = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    if (this.onSpeakState) {
+      const cb = this.onSpeakState;
+      this.onSpeakState = null;
+      cb(false);
+    }
+  }
+
+  /** Speak any AI reply naturally via /api/tts (unified AvaMultilingualNeural female voice) */
+  public async speakText(
+    rawText: string,
+    lang: string,
+    onStateChange?: (speaking: boolean) => void
+  ) {
+    if (typeof window === 'undefined') return;
+    const text = String(rawText || '').trim();
+    if (!text) return;
+
+    this.stopSpeaking();
+    this.onSpeakState = onStateChange || null;
+    const controller = new AbortController();
+    this.ttsAbort = controller;
+
+    try {
+      const resp = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+        signal: controller.signal,
+      });
+
+      if (!resp.ok) throw new Error(`TTS HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      if (controller.signal.aborted) return;
+
+      const url = URL.createObjectURL(blob);
+      this.activeObjectUrl = url;
+      const audio = new Audio(url);
+      audio.volume = 0.96;
+      this.activeVoice = audio;
+
+      const finish = () => {
+        if (this.activeVoice === audio) this.activeVoice = null;
+        if (this.activeObjectUrl === url) {
+          URL.revokeObjectURL(url);
+          this.activeObjectUrl = null;
+        }
+        if (this.onSpeakState) {
+          const cb = this.onSpeakState;
+          this.onSpeakState = null;
+          cb(false);
+        }
+      };
+
+      audio.onended = finish;
+      audio.onerror = finish;
+      onStateChange?.(true);
+      await audio.play();
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+      this.speakFallbackTts(lang, text);
+    }
+  }
+
   /** Cute female neural MP3 greeting ("你好呀" / "Hello" / "こんにちは" / "Bonjour") via native HTML5 Audio */
   public speakGreeting(lang: string) {
     if (typeof window === 'undefined') return;
     const key = LANG_VOICE_CLIPS[lang] ? lang : 'en';
 
     try {
-      if (this.activeVoice) {
-        this.activeVoice.pause();
-        this.activeVoice.currentTime = 0;
-      }
+      this.stopSpeaking();
 
       let audio = this.voiceCache.get(key);
       if (!audio && typeof Audio !== 'undefined') {
@@ -228,19 +317,39 @@ class SoundEngine {
     this.speakFallbackTts(key);
   }
 
-  private speakFallbackTts(lang: string) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  private speakFallbackTts(lang: string, overrideText?: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (this.onSpeakState) {
+        const cb = this.onSpeakState;
+        this.onSpeakState = null;
+        cb(false);
+      }
+      return;
+    }
     const entry = LANG_GREETINGS[lang] || LANG_GREETINGS.en;
     try {
       const synth = window.speechSynthesis;
-      const utter = new SpeechSynthesisUtterance(entry.text);
+      const utter = new SpeechSynthesisUtterance(overrideText || entry.text);
       utter.lang = entry.locale;
       utter.rate = 1.0;
-      utter.pitch = 1.1;
+      utter.pitch = 1.05;
       utter.volume = 0.95;
+      utter.onstart = () => this.onSpeakState?.(true);
+      utter.onend = () => {
+        if (this.onSpeakState) {
+          const cb = this.onSpeakState;
+          this.onSpeakState = null;
+          cb(false);
+        }
+      };
+      utter.onerror = utter.onend;
       synth.speak(utter);
     } catch {
-      // ignore
+      if (this.onSpeakState) {
+        const cb = this.onSpeakState;
+        this.onSpeakState = null;
+        cb(false);
+      }
     }
   }
 

@@ -123,14 +123,22 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     };
   }, [expanded]);
 
-  const isAiBusy = coreState === 'thinking' || coreState === 'streaming';
+  const isAiBusy =
+    coreState === 'thinking' ||
+    coreState === 'streaming' ||
+    coreState === 'listening' ||
+    coreState === 'speaking';
   const isLive = Boolean(pulse) || isAiBusy;
 
   const liveText = pulse
     ? pulse.text
-    : coreState === 'thinking'
-      ? t.island.aiThinking
-      : t.island.aiStreaming;
+    : coreState === 'listening'
+      ? t.island.aiListening
+      : coreState === 'speaking'
+        ? t.island.aiSpeaking
+        : coreState === 'thinking'
+          ? t.island.aiThinking
+          : t.island.aiStreaming;
 
   const isCompact = vw < 640;
 

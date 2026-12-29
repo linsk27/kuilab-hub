@@ -104,7 +104,7 @@ async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
   }
 }
 
-async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lang, res) {
+async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lang, voiceMode, res) {
   const apiKey = (process.env.ZHIPU_API_KEY || process.env.LLM_API_KEY || '').trim();
   if (!apiKey) return null;
 
@@ -138,7 +138,10 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
   };
 
   const messages = [
-    { role: 'system', content: buildGroundedSystemPrompt(kbChunks, slotResult, kbStats, lang) },
+    {
+      role: 'system',
+      content: buildGroundedSystemPrompt(kbChunks, slotResult, kbStats, lang, voiceMode),
+    },
     ...safeHistory,
     { role: 'user', content: `${prompt}${LANG_SUFFIX[lang] || ''}` },
   ];
@@ -182,6 +185,7 @@ export async function handleAgentRequest(req, res) {
   const prompt = String(body?.prompt || '').trim().slice(0, 600);
   const history = Array.isArray(body?.history) ? body.history : [];
   const lang = ['zh', 'en', 'ja', 'fr'].includes(body?.lang) ? body.lang : 'zh';
+  const voiceMode = Boolean(body?.voiceMode);
   if (!prompt) {
     res.statusCode = 400;
     res.end(JSON.stringify({ error: 'Empty prompt' }));
@@ -211,7 +215,16 @@ export async function handleAgentRequest(req, res) {
       ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
       : `kb(${kbChunks.length})`;
 
-  const usedModel = await streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lang, res);
+  const usedModel = await streamLiveLLM(
+    prompt,
+    history,
+    kbChunks,
+    slotResult,
+    kbStats,
+    lang,
+    voiceMode,
+    res
+  );
 
   if (usedModel) {
     sendSSE(res, 'tool', {

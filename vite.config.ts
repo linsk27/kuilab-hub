@@ -6,6 +6,7 @@ import { handleGblogRequest } from './api/gblog.js';
 import { handleGeoRequest } from './api/geo.js';
 import { handleGithubRequest } from './api/github.js';
 import { handleGuestbookRequest } from './api/guestbook.js';
+import { handleTtsRequest } from './api/tts.js';
 
 function localApiPlugin() {
   return {
@@ -16,6 +17,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/geo', (req, res) => handleGeoRequest(req, res));
       server.middlewares.use('/api/github', (req, res) => handleGithubRequest(req, res));
       server.middlewares.use('/api/guestbook', (req, res) => handleGuestbookRequest(req, res));
+      server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/agent', (req, res) => handleAgentRequest(req, res));
@@ -23,6 +25,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/geo', (req, res) => handleGeoRequest(req, res));
       server.middlewares.use('/api/github', (req, res) => handleGithubRequest(req, res));
       server.middlewares.use('/api/guestbook', (req, res) => handleGuestbookRequest(req, res));
+      server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
     },
   };
 }

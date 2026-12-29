@@ -8,8 +8,10 @@ import {
   Globe,
   Grid2x2,
   LayoutGrid,
+  Mic,
   Moon,
   Sparkles,
+  Square,
   Sun,
   Terminal,
   User,
@@ -36,9 +38,10 @@ import {
 import { ScrambleText } from './components/ScrambleText';
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
 import { TRANSLATIONS } from './i18n/translations';
-import { useKuiAgent } from './hooks/useKuiAgent';
+import { useKuiAgent, type TurnCompleteInfo } from './hooks/useKuiAgent';
+import { useVoiceAssistant } from './hooks/useVoiceAssistant';
 import { sfx } from './utils/sfx';
-import type { AgentAction, ArticleItem, LangCode, PageRoute, ThemeMode } from './types/kui';
+import type { AgentAction, ArticleItem, CoreState, LangCode, PageRoute, ThemeMode } from './types/kui';
 
 function isValidLang(v: string | null): v is LangCode {
   return v === 'zh' || v === 'en' || v === 'ja' || v === 'fr';
@@ -115,14 +118,104 @@ export default function App() {
   );
   const spotRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const navTimerRef = useRef<number | null>(null);
+  const [interimText, setInterimText] = useState('');
+  const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
 
-  const handleAgentAction = useCallback((action: AgentAction) => {
-    if (action.type === 'set_theme') {
-      setTheme(action.value);
-    }
+  const navigate = useCallback((next: PageRoute) => {
+    setRoute(next);
+    window.location.hash = next === 'home' ? '#/' : `#/${next}`;
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   }, []);
 
-  const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
+  const handleAgentAction = useCallback(
+    (action: AgentAction) => {
+      if (action.type === 'set_theme') {
+        setTheme(action.value);
+      } else if (action.type === 'cycle_ambient') {
+        setAmbientMode((m) => (m === 'life' ? 'grid' : m === 'grid' ? 'dots' : 'life'));
+      } else if (action.type === 'navigate') {
+        if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+        const target = action.value;
+        const routeLabel =
+          target === 'lab'
+            ? TRANSLATIONS[lang].dock.play
+            : target === 'sites'
+              ? TRANSLATIONS[lang].dock.sites
+              : target === 'about'
+                ? TRANSLATIONS[lang].dock.about
+                : target === 'home'
+                  ? TRANSLATIONS[lang].dock.home
+                  : TRANSLATIONS[lang].dock.work;
+        emitIslandPulse(`${TRANSLATIONS[lang].voice.routeToastPrefix} ${routeLabel}`, 'ROUTE');
+        navTimerRef.current = window.setTimeout(() => {
+          navigate(target);
+        }, action.delayMs ?? 1100);
+      }
+    },
+    [lang, navigate]
+  );
+
+  const handleSpeakTurn = useCallback(
+    (turnId: string, text: string) => {
+      sfx.speakText(text, lang, (isSpk) => {
+        setSpeakingTurnId(isSpk ? turnId : null);
+      });
+    },
+    [lang]
+  );
+
+  const handleStopSpeaking = useCallback(() => {
+    sfx.stopSpeaking();
+    setSpeakingTurnId(null);
+  }, []);
+
+  const handleTurnComplete = useCallback(
+    (info: TurnCompleteInfo) => {
+      if (info.voiceMode && info.text) {
+        handleSpeakTurn(info.id, info.text);
+      }
+    },
+    [handleSpeakTurn]
+  );
+
+  const { turns, coreState, ask, resetChat } = useKuiAgent(
+    handleAgentAction,
+    lang,
+    handleTurnComplete
+  );
+
+  const { listening, toggleListening } = useVoiceAssistant(
+    lang,
+    (spokenText) => {
+      setInterimText('');
+      setInput('');
+      setShowMeGuide(false);
+      try {
+        window.sessionStorage.setItem('kui-me-guided', '1');
+      } catch {
+        // ignore
+      }
+      navigate('home');
+      ask(spokenText, { voiceMode: true });
+    },
+    (partial) => {
+      setInterimText(partial);
+    }
+  );
+
+  const effectiveCoreState: CoreState = listening
+    ? 'listening'
+    : speakingTurnId
+      ? 'speaking'
+      : coreState;
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -267,13 +360,6 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const navigate = useCallback((next: PageRoute) => {
-    setRoute(next);
-    window.location.hash = next === 'home' ? '#/' : `#/${next}`;
-    mainRef.current?.scrollTo({ top: 0 });
-    window.scrollTo({ top: 0 });
-  }, []);
-
   const handleOpenPalette = useCallback(() => {
     setPaletteMode('quick');
     setPaletteOpen(true);
@@ -380,7 +466,7 @@ export default function App() {
 
           <div className="flex justify-center">
             <DynamicIsland
-              coreState={coreState}
+              coreState={effectiveCoreState}
               theme={theme}
               lang={lang}
               ambientMode={ambientMode}
@@ -468,19 +554,39 @@ export default function App() {
                   <ScrambleText text="KUI LAB" />
                 </h1>
 
-                {/* Sculpted Architectural Command Bar */}
+                {/* Sculpted Architectural Command Bar with Integrated Voice Assistant Mic */}
                 <form
                   onSubmit={handleHeroSubmit}
-                  className="group relative mt-5 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8"
+                  className="group relative mt-5 flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8 sm:gap-2"
                 >
                   <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
                   <input
                     type="text"
-                    value={input}
+                    value={listening && interimText ? interimText : input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder={t.askPlaceholder}
+                    placeholder={listening ? t.voice.micListening : t.askPlaceholder}
                     className="w-full bg-transparent py-2 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:text-sm"
                   />
+                  <button
+                    type="button"
+                    onClick={toggleListening}
+                    title={listening ? t.voice.micStop : t.voice.micStart}
+                    aria-label={listening ? t.voice.micStop : t.voice.micStart}
+                    className={`relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition ${
+                      listening
+                        ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                        : 'border-[var(--border)] bg-[var(--surface-solid)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {listening && (
+                      <span className="absolute inset-0 animate-ping rounded-full border border-[var(--invert-bg)] opacity-45" />
+                    )}
+                    {listening ? (
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                    ) : (
+                      <Mic className="h-4 w-4" />
+                    )}
+                  </button>
                   <ParticleButton
                     type="submit"
                     disabled={!input.trim()}
@@ -559,7 +665,7 @@ export default function App() {
 
               {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}
               <div className="shrink-0">
-                <NeuralPointCloud theme={theme} coreState={coreState} size={400} />
+                <NeuralPointCloud theme={theme} coreState={effectiveCoreState} size={400} />
               </div>
             </motion.section>
           )}
@@ -569,10 +675,19 @@ export default function App() {
               turns={turns}
               articles={articles}
               lang={lang}
+              listening={listening}
+              interimText={interimText}
+              speakingTurnId={speakingTurnId}
               onAsk={ask}
-              onReset={resetChat}
+              onReset={() => {
+                handleStopSpeaking();
+                resetChat();
+              }}
               onNavigate={navigate}
               onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
+              onToggleMic={toggleListening}
+              onSpeakTurn={handleSpeakTurn}
+              onStopSpeaking={handleStopSpeaking}
             />
           )}
 

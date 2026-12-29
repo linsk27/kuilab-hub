@@ -2,7 +2,7 @@ export type ThemeMode = 'dark' | 'light';
 
 export type LangCode = 'zh' | 'en' | 'ja' | 'fr';
 
-export type CoreState = 'idle' | 'thinking' | 'streaming';
+export type CoreState = 'idle' | 'thinking' | 'streaming' | 'listening' | 'speaking';
 
 export type PageRoute = 'home' | 'sites' | 'projects' | 'writing' | 'lab' | 'about';
 
@@ -48,10 +48,10 @@ export interface ArticleItem {
   url: string;
 }
 
-export interface AgentAction {
-  type: 'set_theme';
-  value: ThemeMode;
-}
+export type AgentAction =
+  | { type: 'set_theme'; value: ThemeMode }
+  | { type: 'navigate'; value: PageRoute; delayMs?: number }
+  | { type: 'cycle_ambient' };
 
 export interface RouteGuide {
   label: string;

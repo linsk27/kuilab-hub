@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUp, ArrowUpRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, Check, Mic, Square, Volume2 } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, ChatTurn, LangCode, PageRoute } from '../types/kui';
 import { GenerativeBlocks } from './GenerativeBlocks';
@@ -9,10 +9,16 @@ interface ChatWorkspaceProps {
   turns: ChatTurn[];
   articles: ArticleItem[];
   lang: LangCode;
+  listening: boolean;
+  interimText: string;
+  speakingTurnId: string | null;
   onAsk: (prompt: string) => void;
   onReset: () => void;
   onNavigate: (route: PageRoute) => void;
   onPreviewUrl: (title: string, url: string) => void;
+  onToggleMic: () => void;
+  onSpeakTurn: (turnId: string, text: string) => void;
+  onStopSpeaking: () => void;
 }
 
 function renderInline(text: string): React.ReactNode {
@@ -214,10 +220,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   turns,
   articles,
   lang,
+  listening,
+  interimText,
+  speakingTurnId,
   onAsk,
   onReset,
   onNavigate,
   onPreviewUrl,
+  onToggleMic,
+  onSpeakTurn,
+  onStopSpeaking,
 }) => {
   const t = TRANSLATIONS[lang];
   const [followUp, setFollowUp] = useState('');
@@ -307,6 +319,30 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 ) : (
                   <StreamingTokens tokens={turn.tokens} isStreaming={turn.isStreaming} />
                 )}
+
+                {!turn.isStreaming && turn.tokens.length > 0 && (
+                  <div className="mt-2 flex items-center justify-end sm:justify-start">
+                    {speakingTurnId === turn.id ? (
+                      <button
+                        type="button"
+                        onClick={onStopSpeaking}
+                        className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--invert-text)] transition hover:opacity-90"
+                      >
+                        <Square className="h-2.5 w-2.5 fill-current" />
+                        <span>{t.voice.stopReading}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSpeakTurn(turn.id, turn.tokens.join(''))}
+                        className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10.5px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        <span>{t.voice.readAloud}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {turn.component && (
@@ -362,11 +398,27 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         >
           <input
             type="text"
-            value={followUp}
+            value={listening && interimText ? interimText : followUp}
             onChange={(e) => setFollowUp(e.target.value)}
-            placeholder={t.chat.placeholder}
+            placeholder={listening ? t.voice.micListening : t.chat.placeholder}
             className="w-full bg-transparent px-3 py-1.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:py-2 sm:text-sm"
           />
+          <button
+            type="button"
+            onClick={onToggleMic}
+            title={listening ? t.voice.micStop : t.voice.micStart}
+            aria-label={listening ? t.voice.micStop : t.voice.micStart}
+            className={`relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition ${
+              listening
+                ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                : 'border-[var(--border)] bg-[var(--surface-solid)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+            }`}
+          >
+            {listening && (
+              <span className="absolute inset-0 animate-ping rounded-xl border border-[var(--invert-bg)] opacity-45" />
+            )}
+            {listening ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
+          </button>
           <button
             type="submit"
             disabled={!followUp.trim()}

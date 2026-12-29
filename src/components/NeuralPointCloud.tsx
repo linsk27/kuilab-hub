@@ -362,7 +362,16 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
       const ripWf = rip.t * 720;
       const ripFade = ripActive ? 1 - rip.t / 0.42 : 0;
 
-      const aiBoost = st === 'thinking' ? 2.2 : st === 'streaming' ? 1.55 : 1.0;
+      const aiBoost =
+        st === 'thinking'
+          ? 2.2
+          : st === 'speaking'
+            ? 2.4
+            : st === 'listening'
+              ? 1.75
+              : st === 'streaming'
+                ? 1.55
+                : 1.0;
       t += dt * aiBoost;
 
       const rotLerp = 1 - Math.exp(-5.5 * dt);
@@ -394,7 +403,16 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
       const morphLerp = 1 - Math.exp(-7.5 * dt);
       const styleLerp = 1 - Math.exp(-9.5 * dt);
       const follow = 1 - Math.exp(-20 * dt);
-      const breatheAmp = isSphere ? (st !== 'idle' ? 0.05 : 0.02) : 0;
+      const breatheAmp =
+        st === 'speaking'
+          ? 0.055
+          : st === 'listening'
+            ? 0.036
+            : isSphere
+              ? st !== 'idle'
+                ? 0.05
+                : 0.02
+              : 0;
 
       ctx.clearRect(0, 0, size, size);
 
@@ -422,7 +440,12 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
         p.y += (gy - p.y) * morphLerp;
         p.z += (gz - p.z) * morphLerp;
 
-        const breathe = breatheAmp > 0 ? 1 + Math.sin(t * 1.6 + p.phase) * breatheAmp : 1;
+        const breathe =
+          breatheAmp > 0
+            ? st === 'speaking'
+              ? 1 + Math.sin(t * 4.4 + p.phase * 1.4) * breatheAmp * 0.65 + Math.cos(t * 7.2) * breatheAmp * 0.35
+              : 1 + Math.sin(t * 1.8 + p.phase) * breatheAmp
+            : 1;
         const rx = p.x * breathe;
         const ry = p.y * breathe;
         const rz = p.z * breathe;
