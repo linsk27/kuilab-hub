@@ -35,7 +35,12 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
         transition={{ duration: 0.28 }}
         className="mt-4"
       >
-        <LiveSiteViewer initialSiteId={siteId} heightClass="h-[460px]" compactTabs lang={lang} />
+        <LiveSiteViewer
+          initialSiteId={siteId}
+          heightClass="h-[360px] sm:h-[460px]"
+          compactTabs
+          lang={lang}
+        />
       </motion.div>
     );
   }
@@ -284,7 +289,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
         className="kui-panel mt-4 overflow-hidden rounded-2xl border border-[var(--border-strong)]"
       >
         {/* Resume Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-solid)] px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--surface-solid)] px-3.5 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--invert-bg)] text-[var(--invert-text)]">
               <FileText className="h-4 w-4" />
@@ -329,14 +334,14 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           </div>
         </div>
 
-        <div className="space-y-5 p-5">
+        <div className="space-y-4 p-3.5 sm:space-y-5 sm:p-5">
           {/* Summary */}
-          <p className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-xs leading-relaxed text-[var(--text-2)]">
+          <p className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[12.5px] leading-[1.68] text-[var(--text-2)] sm:px-4 sm:py-3 sm:text-xs sm:leading-relaxed">
             {t.resume.summary}
           </p>
 
           {/* Education & Honors */}
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GraduationCap className="h-3.5 w-3.5 text-[var(--text)]" />
@@ -395,7 +400,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
               {RESUME.internships.map((intern) => (
                 <div
                   key={`${intern.company}-${intern.period}`}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4"
+                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-2.5">
                     <div className="flex flex-wrap items-baseline gap-2">
@@ -431,9 +436,9 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
                           {proj.bullets.map((b) => (
                             <li
                               key={b}
-                              className="flex items-start gap-2 text-[11.5px] leading-relaxed text-[var(--text-2)]"
+                              className="flex items-start gap-2 text-[12.5px] leading-[1.65] text-[var(--text-2)] sm:text-[11.5px] sm:leading-relaxed"
                             >
-                              <span className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-[var(--text-3)]" />
+                              <span className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-[var(--text-3)] sm:mt-[6px]" />
                               <span>{b}</span>
                             </li>
                           ))}

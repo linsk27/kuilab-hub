@@ -392,7 +392,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       preview: '预览',
       summary:
         '惠州学院 2026 届软件工程本科，具备广东华南虎、美的集团与厦门品牌方舟三段全栈 / AI 应用开发实习经历；专注 AI Agent 工作流编排、RAG 混合检索、Vue3 / React 复杂表单架构与 Three.js 三维可视化。',
-      location: '广州 / 深圳 · 2026 届',
+      location: '广州 / 深圳',
     },
     chat: { back: '返回', thinking: '思考中…', placeholder: '继续向 KUI 提问…' },
     island: {

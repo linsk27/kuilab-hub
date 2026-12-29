@@ -55,6 +55,7 @@ function formatClock(timeZone: string): string {
 interface PersistentMiniGlobeProps {
   theme: ThemeMode;
   lang: LangCode;
+  hideOnMobile?: boolean;
   onChangeLang: (lang: LangCode) => void;
 }
 
@@ -66,6 +67,7 @@ interface PersistentMiniGlobeProps {
 const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
   theme,
   lang,
+  hideOnMobile = false,
   onChangeLang,
 }) => {
   const [isMobile, setIsMobile] = useState(() =>
@@ -271,6 +273,8 @@ const PersistentMiniGlobeInner: React.FC<PersistentMiniGlobeProps> = ({
     const next = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
     selectLanguage(next);
   };
+
+  if (isMobile && hideOnMobile) return null;
 
   return (
     <div

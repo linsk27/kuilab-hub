@@ -479,7 +479,7 @@ export default function App() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder={t.askPlaceholder}
-                    className="w-full bg-transparent py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none"
+                    className="w-full bg-transparent py-2 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:text-sm"
                   />
                   <ParticleButton
                     type="submit"
@@ -602,8 +602,13 @@ export default function App() {
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
       <PersistentMiniKeyboard lang={lang} />
 
-      {/* Persistent Bottom-Right 3D Globe Language & Timezone Switcher */}
-      <PersistentMiniGlobe theme={theme} lang={lang} onChangeLang={handleManualLangChange} />
+      {/* Persistent Bottom-Right 3D Globe Language & Timezone Switcher (hidden on mobile during active chat to keep reply prose & send bar unobstructed) */}
+      <PersistentMiniGlobe
+        theme={theme}
+        lang={lang}
+        hideOnMobile={inChat}
+        onChangeLang={handleManualLangChange}
+      />
 
       {/* Signature Floating Bottom Glassmorphic Dock */}
       <FloatingDock route={route} lang={lang} onNavigate={navigate} />
