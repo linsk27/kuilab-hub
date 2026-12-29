@@ -26,10 +26,10 @@ const COUNTRIES: CountryOrbitItem[] = [
 const LANG_ORDER: LangCode[] = ['zh', 'en', 'ja', 'fr'];
 
 const LANG_GREETING_LABEL: Record<LangCode, string> = {
-  zh: '你好',
-  en: 'Hello',
-  ja: 'こんにちは',
-  fr: 'Bonjour',
+  zh: '吾之领域 · 你好',
+  en: 'Beyond the Veil',
+  ja: '異界の旅人よ',
+  fr: 'Voyageur',
 };
 
 function locationToAngles(lat: number, lng: number): [number, number] {

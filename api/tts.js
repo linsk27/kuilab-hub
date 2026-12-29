@@ -1,28 +1,24 @@
 /**
- * Expressive Anime Mascot Neural TTS Endpoint (/api/tts).
- * Features cute youthful anime-girl voice mapping per language + 5 live emotional moods
- * + clause-level dynamic pitch & speed modulation (parallel synthesis & seamless MP3 join).
+ * Natural Expressive Unified-Timbre Neural TTS Endpoint (/api/tts).
+ *
+ * Provider priority:
+ * 1. FISH_AUDIO_API_KEY (+ optional FISH_AUDIO_VOICE_ID): Fish Audio S1/S2 — ultra-lifelike human
+ *    breathing, laughter, and exact cross-lingual voice cloning (e.g. any anime/virtual-idol voice).
+ * 2. Default (Zero-cost, always-on): Microsoft Edge Neural `en-US-EmmaMultilingualNeural` in ONE
+ *    cohesive synthesis pass with natural subtle pitch (+0Hz..+11Hz, zero robotic formant buzz)
+ *    and unified timbre across zh / en / ja / fr.
  */
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-// Single unified bright virtual-idol (Miku-inspired crystal anime voice) across ALL 4 languages!
 const UNIFIED_VOICE = 'en-US-EmmaMultilingualNeural';
-const BASE_PITCH = 30;
-const BASE_RATE = 8;
 
-const VOICE_PROFILES = {
-  zh: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
-  en: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
-  ja: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
-  fr: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
-};
-
-const MOOD_OFFSETS = {
-  cheerful: { pitch: 2, rate: 2 },
-  excited: { pitch: 7, rate: 6 },
-  cozy: { pitch: -6, rate: -6 },
-  playful: { pitch: 4, rate: 5 },
-  shy: { pitch: -2, rate: -4 },
+// Natural human-range prosody per mood (kept gentle to eliminate synthetic pitch artifacts)
+const MOOD_PROSODY = {
+  cheerful: { pitch: '+6Hz', rate: '+4%' },
+  excited: { pitch: '+10Hz', rate: '+7%' },
+  cozy: { pitch: '+0Hz', rate: '-4%' },
+  playful: { pitch: '+8Hz', rate: '+5%' },
+  shy: { pitch: '+2Hz', rate: '-2%' },
 };
 
 const MAX_CACHE = 48;
@@ -48,7 +44,7 @@ function isRateLimited(req) {
   return false;
 }
 
-/** Strip Markdown, mood tags, emojis, and URLs so spoken cadence is clean and expressive */
+/** Clean Markdown, mood tags, emojis, and URLs for smooth natural spoken delivery */
 function cleanSpokenText(raw) {
   return String(raw || '')
     .replace(/\[mood:[a-z]+\]/gi, '')
@@ -67,36 +63,58 @@ function cleanSpokenText(raw) {
     .slice(0, 260);
 }
 
-/** Split into 1..3 expressive spoken clauses so each sentence gets tailored intonation */
-function splitClauses(text) {
-  const raw = text
-    .split(/(?<=[！？。!?～~])\s*/u)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (raw.length <= 1) return [text];
-  if (raw.length <= 3) return raw;
-  // Merge tail clauses to keep parallel latency ultra-fast (max 3 segments)
-  return [raw[0], raw[1], raw.slice(2).join(' ')];
+async function synthesizeFishAudio(text) {
+  const apiKey = (process.env.FISH_AUDIO_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const voiceId = (process.env.FISH_AUDIO_VOICE_ID || '').trim();
+  const payload = {
+    text,
+    format: 'mp3',
+    mp3_bitrate: 64,
+    latency: 'balanced',
+    ...(voiceId ? { reference_id: voiceId } : {}),
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  try {
+    const resp = await fetch('https://api.fish.audio/v1/tts', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        model: process.env.FISH_AUDIO_MODEL || 'speech-1.6',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const arr = await resp.arrayBuffer();
+    return arr.byteLength > 200 ? Buffer.from(arr) : null;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
 }
 
-function formatSigned(val, unit) {
-  const clamped = Math.round(val);
-  return `${clamped >= 0 ? '+' : ''}${clamped}${unit}`;
-}
+async function synthesizeNaturalUnifiedMp3(text, mood) {
+  // 1. Prefer Fish Audio S1/S2 if configured for studio-grade anime character voice cloning
+  const fishBuf = await synthesizeFishAudio(text);
+  if (fishBuf) return fishBuf;
 
-async function synthesizeClause(voice, text, pitchHz, ratePct) {
+  // 2. Cohesive single-pass Edge Multilingual Neural synthesis (zero choppy splices or pitch buzz)
+  const prosody = MOOD_PROSODY[mood] || MOOD_PROSODY.cheerful;
   let lastErr = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const tts = new MsEdgeTTS();
-      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text, {
-        pitch: formatSigned(pitchHz, 'Hz'),
-        rate: formatSigned(ratePct, '%'),
-      });
+      await tts.setMetadata(UNIFIED_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(text, prosody);
       const chunks = [];
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('TTS timeout')), 7000);
+        const timer = setTimeout(() => reject(new Error('TTS timeout')), 7500);
         audioStream.on('data', (c) => chunks.push(c));
         audioStream.on('end', () => {
           clearTimeout(timer);
@@ -113,41 +131,7 @@ async function synthesizeClause(voice, text, pitchHz, ratePct) {
       lastErr = err;
     }
   }
-  throw lastErr || new Error('TTS clause failed');
-}
-
-async function synthesizeExpressiveMp3(text, lang, mood) {
-  const profile = VOICE_PROFILES[lang] || VOICE_PROFILES.zh;
-  const moodOff = MOOD_OFFSETS[mood] || MOOD_OFFSETS.cheerful;
-  const clauses = splitClauses(text);
-
-  const buffers = await Promise.all(
-    clauses.map((clause, idx) => {
-      let pitch = profile.basePitch + moodOff.pitch;
-      let rate = profile.baseRate + moodOff.rate;
-
-      // Dynamic punctuation & melodic arc intonation per clause
-      if (/[！!]/.test(clause)) {
-        pitch += 4;
-        rate += 4;
-      } else if (/[？?]/.test(clause)) {
-        pitch += 5;
-        rate += 0;
-      } else if (/[～~]/.test(clause)) {
-        pitch -= 2;
-        rate -= 3;
-      } else if (idx > 0 && idx === clauses.length - 1) {
-        // Gentle melodic variation on closing clause
-        pitch += mood === 'cozy' ? -2 : 2;
-      }
-
-      pitch = Math.max(12, Math.min(42, pitch));
-      rate = Math.max(-8, Math.min(20, rate));
-      return synthesizeClause(profile.voice, clause, pitch, rate);
-    })
-  );
-
-  return Buffer.concat(buffers);
+  throw lastErr || new Error('TTS synthesis failed');
 }
 
 export async function handleTtsRequest(req, res) {
@@ -195,8 +179,7 @@ export async function handleTtsRequest(req, res) {
     mood = String(body?.mood || 'cheerful');
   }
 
-  if (!VOICE_PROFILES[lang]) lang = 'zh';
-  if (!MOOD_OFFSETS[mood]) mood = 'cheerful';
+  if (!MOOD_PROSODY[mood]) mood = 'cheerful';
 
   const text = cleanSpokenText(rawText);
   if (!text) {
@@ -217,7 +200,7 @@ export async function handleTtsRequest(req, res) {
   }
 
   try {
-    const mp3 = await synthesizeExpressiveMp3(text, lang, mood);
+    const mp3 = await synthesizeNaturalUnifiedMp3(text, mood);
     if (audioCache.size >= MAX_CACHE) {
       const firstKey = audioCache.keys().next().value;
       if (firstKey) audioCache.delete(firstKey);

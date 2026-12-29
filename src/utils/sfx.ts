@@ -5,17 +5,17 @@
  */
 
 const LANG_VOICE_CLIPS: Record<string, string> = {
-  zh: '/audio/hello-zh.mp3?v=4',
-  en: '/audio/hello-en.mp3?v=4',
-  ja: '/audio/hello-ja.mp3?v=4',
-  fr: '/audio/hello-fr.mp3?v=4',
+  zh: '/audio/hello-zh.mp3?v=5',
+  en: '/audio/hello-en.mp3?v=5',
+  ja: '/audio/hello-ja.mp3?v=5',
+  fr: '/audio/hello-fr.mp3?v=5',
 };
 
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
-  zh: { text: '呐，你好呀！', locale: 'zh-CN', prefix: 'zh' },
-  en: { text: 'Hey there! Hello!', locale: 'en-US', prefix: 'en' },
-  ja: { text: 'やっほー！こんにちは！', locale: 'ja-JP', prefix: 'ja' },
-  fr: { text: 'Coucou ! Bonjour !', locale: 'fr-FR', prefix: 'fr' },
+  zh: { text: '哼哼，终于来到吾之领域了吗？你好呀！', locale: 'zh-CN', prefix: 'zh' },
+  en: { text: 'Heh, welcome, traveler from beyond the veil!', locale: 'en-US', prefix: 'en' },
+  ja: { text: 'ふふっ、よくぞ参ったな、異界の旅人よ！', locale: 'ja-JP', prefix: 'ja' },
+  fr: { text: "Héhé, te voilà enfin, voyageur d'un autre monde !", locale: 'fr-FR', prefix: 'fr' },
 };
 
 // Tiny 44-byte silent WAV data URI used synchronously inside user click to permanently unlock HTMLAudioElement
