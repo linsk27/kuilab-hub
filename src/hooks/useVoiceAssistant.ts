@@ -55,6 +55,62 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
+  const len = samples.length;
+  const buf = new ArrayBuffer(44 + len * 2);
+  const view = new DataView(buf);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + len * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, len * 2, true);
+  let offset = 44;
+  for (let i = 0; i < len; i++, offset += 2) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+async function blobToWav16k(blob: Blob): Promise<Blob> {
+  try {
+    const arr = await blob.arrayBuffer();
+    const AC =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return blob;
+    const ctx = new AC();
+    const decoded = await ctx.decodeAudioData(arr.slice(0));
+    ctx.close().catch(() => {});
+
+    const targetRate = 16000;
+    const frameCount = Math.max(1, Math.round(decoded.duration * targetRate));
+    if (typeof OfflineAudioContext !== 'undefined') {
+      const offline = new OfflineAudioContext(1, frameCount, targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = decoded;
+      src.connect(offline.destination);
+      src.start(0);
+      const rendered = await offline.startRendering();
+      return encodeMonoWav(rendered.getChannelData(0), targetRate);
+    }
+    return encodeMonoWav(decoded.getChannelData(0), decoded.sampleRate);
+  } catch {
+    return blob;
+  }
+}
+
 function pickRecorderMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
@@ -280,10 +336,11 @@ export function useVoiceAssistant(
 
         setTranscribing(true);
         try {
+          const uploadBlob = await blobToWav16k(blob);
           const resp = await fetch(`/api/stt?lang=${encodeURIComponent(lang)}`, {
             method: 'POST',
-            headers: { 'Content-Type': blob.type || 'audio/webm' },
-            body: blob,
+            headers: { 'Content-Type': uploadBlob.type || 'audio/wav' },
+            body: uploadBlob,
           });
           if (resp.ok) {
             const data = await resp.json();

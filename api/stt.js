@@ -159,9 +159,10 @@ export async function handleSttRequest(req, res) {
     }
 
     const data = await resp.json();
-    // Clean SenseVoice emotion/language tags like <|zh|><|NEUTRAL|><|Speech|> if present
+    // Clean SenseVoice metadata tags & trailing emotion emojis for crisp intent/slot matching
     const cleaned = String(data?.text || '')
       .replace(/<\|[^|>]+\|>/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
       .trim();
 
     res.statusCode = 200;
