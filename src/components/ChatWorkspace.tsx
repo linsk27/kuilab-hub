@@ -14,6 +14,7 @@ interface ChatWorkspaceProps {
   onReset: () => void;
   onNavigate: (route: PageRoute) => void;
   onPreviewUrl: (title: string, url: string) => void;
+  enableReadAloud?: boolean;
   onSpeakTurn: (turnId: string, text: string, mood?: VoiceMood) => void;
   onStopSpeaking: () => void;
 }
@@ -222,6 +223,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onReset,
   onNavigate,
   onPreviewUrl,
+  enableReadAloud = false,
   onSpeakTurn,
   onStopSpeaking,
 }) => {
@@ -314,7 +316,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   <StreamingTokens tokens={turn.tokens} isStreaming={turn.isStreaming} />
                 )}
 
-                {!turn.isStreaming && turn.tokens.length > 0 && (
+                {enableReadAloud && !turn.isStreaming && turn.tokens.length > 0 && (
                   <div className="mt-2 flex items-center justify-end sm:justify-start">
                     {speakingTurnId === turn.id ? (
                       <button

@@ -87,8 +87,9 @@ function readHashRoute(): PageRoute {
   return 'home';
 }
 
-// Feature flag: hide floating Voice Energy Orb until domestic server backend is deployed
+// Feature flags: hide voice orb & AI reply TTS read-aloud until domestic server backend is deployed
 const ENABLE_VOICE_ORB = false;
+const ENABLE_VOICE_TTS = false;
 
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() =>
@@ -176,6 +177,7 @@ export default function App() {
 
   const handleSpeakTurn = useCallback(
     (turnId: string, text: string, mood: VoiceMood = 'cheerful') => {
+      if (!ENABLE_VOICE_TTS) return;
       sfx.unlockAudio();
       sfx.speakText(text, lang, mood, (isSpk) => {
         setSpeakingTurnId(isSpk ? turnId : null);
@@ -816,6 +818,7 @@ export default function App() {
               }}
               onNavigate={navigate}
               onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
+              enableReadAloud={ENABLE_VOICE_TTS}
               onSpeakTurn={handleSpeakTurn}
               onStopSpeaking={handleStopSpeaking}
             />
