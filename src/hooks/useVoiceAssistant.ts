@@ -42,7 +42,7 @@ const LOCALE_MAP: Record<LangCode, string> = {
   fr: 'fr-FR',
 };
 
-const SILENCE_COMMIT_MS = 1400; // Auto-stop after 1.4s of silence once speech is heard
+const SILENCE_COMMIT_MS = 850; // Snappy 0.85s conversational silence auto-commit
 const IDLE_NO_SPEECH_MS = 6500;
 const MAX_RECORD_MS = 14000;
 const STT_TIMEOUT_MS = 16000;
@@ -306,7 +306,7 @@ export function useVoiceAssistant(
       isPcmRecordingRef.current = true;
 
       const src = ctx.createMediaStreamSource(stream);
-      const processor = ctx.createScriptProcessor(2048, 1, 1);
+      const processor = ctx.createScriptProcessor(1024, 1, 1);
       // Silent sink gain so ScriptProcessor fires on all mobile browsers without audio feedback
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;

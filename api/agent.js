@@ -40,7 +40,7 @@ function wait(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
+async function callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, res }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8_000);
 
@@ -48,7 +48,7 @@ async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
     model,
     stream: true,
     temperature: 0.25,
-    max_tokens: 380,
+    max_tokens: maxTokens || 380,
     messages,
   };
 
@@ -182,8 +182,9 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
     { role: 'user', content: `${prompt}${LANG_SUFFIX[lang] || ''}` },
   ];
 
+  const maxTokens = voiceMode ? 115 : 380;
   for (const model of candidates) {
-    const ok = await callSingleModel({ baseUrl, apiKey, model, messages, res });
+    const ok = await callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, res });
     if (ok) return model;
   }
   return null;
@@ -243,14 +244,6 @@ export async function handleAgentRequest(req, res) {
     status: 'running',
   });
 
-  // Retrieve top-5 grounded chunks across Static KB + Live GBlog RSS + Live GitHub repos
-  const { chunks: kbChunks, stats: kbStats } = await retrieveKnowledge(prompt, 5);
-
-  const liveBadge =
-    kbStats.rssCount > 0 || kbStats.githubCount > 0
-      ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
-      : `kb(${kbChunks.length})`;
-
   const defaultMood =
     slotResult.intent === 'emotion'
       ? 'cozy'
@@ -261,6 +254,47 @@ export async function handleAgentRequest(req, res) {
           : 'cheerful';
 
   sendSSE(res, 'mood', { mood: defaultMood });
+
+  // Ultra-fast <5ms voice path for direct navigation / theme / background commands (zero LLM wait!)
+  const isInstantVoiceAction =
+    voiceMode &&
+    slotResult.action &&
+    (slotResult.action.type === 'navigate' ||
+      slotResult.action.type === 'set_theme' ||
+      slotResult.action.type === 'cycle_ambient');
+
+  if (isInstantVoiceAction) {
+    sendSSE(res, 'token', { delta: slotResult.text });
+    sendSSE(res, 'tool', {
+      name: `instant · ${slotResult.tool}`,
+      status: 'done',
+      ms: Date.now() - t0,
+    });
+    sendSSE(res, 'action', slotResult.action);
+    sendSSE(res, 'guide', {
+      intent: slotResult.intent,
+      slots: slotResult.slots,
+      routeGuides: slotResult.routeGuides || [],
+      followUps: slotResult.followUps || [],
+    });
+    sendSSE(res, 'done', { ms: Date.now() - t0 });
+    res.end();
+    return;
+  }
+
+  // Retrieve grounded chunks (<1ms non-blocking static KB in voiceMode unless asking about live GitHub/RSS)
+  const needsLive =
+    !voiceMode || /(最新|最近|刚更新|github|仓库|动态|rss|博客)/i.test(prompt);
+  const { chunks: kbChunks, stats: kbStats } = await retrieveKnowledge(
+    prompt,
+    voiceMode ? 3 : 5,
+    { fast: !needsLive }
+  );
+
+  const liveBadge =
+    kbStats.rssCount > 0 || kbStats.githubCount > 0
+      ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
+      : `kb(${kbChunks.length})`;
 
   const usedModel = await streamLiveLLM(
     prompt,

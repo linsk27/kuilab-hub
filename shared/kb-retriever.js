@@ -221,8 +221,14 @@ function extractTerms(text) {
 /**
  * Retrieves top-K grounded chunks across Static KB + Live GBlog RSS + Live GitHub repos.
  */
-export async function retrieveKnowledge(prompt, topK = 5) {
-  await ensureLiveCache();
+export async function retrieveKnowledge(prompt, topK = 5, options = {}) {
+  const fast = Boolean(options?.fast);
+  if (fast) {
+    // Non-blocking background warm-up so voice turns get <1ms static KB retrieval
+    ensureLiveCache().catch(() => {});
+  } else {
+    await ensureLiveCache();
+  }
 
   const staticChunks = loadStaticChunks();
   // Merge and deduplicate live RSS titles against static chunks (live RSS wins for recency)

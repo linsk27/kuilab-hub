@@ -29,12 +29,15 @@ class SoundEngine {
   private vinylPlaying = false;
   private vinylStep = 0;
 
-  // Single reusable audio element unlocked on first user tap
+  // Single reusable audio element unlocked on first user tap + parallel-prefetch sentence queue
   private sharedAudio: HTMLAudioElement | null = null;
   private unlocked = false;
   private ttsAbort: AbortController | null = null;
   private activeObjectUrl: string | null = null;
   private onSpeakState: ((speaking: boolean) => void) | null = null;
+  private speakSessionId = 0;
+  private speakQueue: { promise: Promise<Blob | null>; text: string; lang: string }[] = [];
+  private isDrainingQueue = false;
 
   private getPlayer(): HTMLAudioElement | null {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
@@ -222,6 +225,9 @@ class SoundEngine {
   }
 
   public stopSpeaking() {
+    this.speakSessionId += 1;
+    this.speakQueue = [];
+    this.isDrainingQueue = false;
     if (this.ttsAbort) {
       this.ttsAbort.abort();
       this.ttsAbort = null;
@@ -251,6 +257,86 @@ class SoundEngine {
       const cb = this.onSpeakState;
       this.onSpeakState = null;
       cb(false);
+    }
+  }
+
+  /** Begin a new sentence-streaming voice session (clears prior speech) */
+  public beginSpeakStream(onStateChange?: (speaking: boolean) => void) {
+    this.stopSpeaking();
+    this.onSpeakState = onStateChange || null;
+    return this.speakSessionId;
+  }
+
+  /**
+   * Prefetch /api/tts for a single sentence immediately in parallel while the LLM keeps streaming,
+   * and play sentences back-to-back seamlessly as soon as the very first sentence arrives!
+   */
+  public enqueueSpeakSentence(
+    sessionId: number,
+    rawSentence: string,
+    lang: string,
+    mood: string = 'cheerful'
+  ) {
+    if (typeof window === 'undefined' || sessionId !== this.speakSessionId) return;
+    const text = String(rawSentence || '').trim();
+    if (!text) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 11_000);
+    const promise = fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang, mood }),
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.blob() : null))
+      .catch(() => null)
+      .finally(() => window.clearTimeout(timer));
+
+    this.speakQueue.push({ promise, text, lang });
+    if (!this.isDrainingQueue) {
+      this.drainSpeakQueue(sessionId);
+    }
+  }
+
+  private async drainSpeakQueue(sessionId: number) {
+    this.isDrainingQueue = true;
+    const player = this.getPlayer();
+
+    while (this.speakQueue.length > 0 && sessionId === this.speakSessionId) {
+      const item = this.speakQueue.shift();
+      if (!item) break;
+      const blob = await item.promise;
+      if (sessionId !== this.speakSessionId) break;
+
+      if (blob && player) {
+        const url = URL.createObjectURL(blob);
+        this.activeObjectUrl = url;
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            if (this.activeObjectUrl === url) {
+              URL.revokeObjectURL(url);
+              this.activeObjectUrl = null;
+            }
+            resolve();
+          };
+          player.muted = false;
+          player.volume = 1.0;
+          player.src = url;
+          player.onended = done;
+          player.onerror = done;
+          this.onSpeakState?.(true);
+          const p = player.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(done);
+          }
+        });
+      }
+    }
+
+    if (sessionId === this.speakSessionId) {
+      this.isDrainingQueue = false;
+      this.onSpeakState?.(false);
     }
   }
 

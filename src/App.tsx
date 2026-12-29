@@ -196,7 +196,31 @@ export default function App() {
       setVoiceBusy(true);
 
       let replyText = '';
+      let sentenceBuf = '';
       let replyMood: VoiceMood = 'cheerful';
+      const voiceSessionId = sfx.beginSpeakStream((isSpk) => {
+        setSpeakingTurnId(isSpk ? `voice-${voiceSessionId}` : null);
+      });
+
+      const flushCompleteSentences = (force = false) => {
+        const re = /[^！？。!?～~]+[！？。!?～~]+/gu;
+        let match;
+        let consumed = 0;
+        while ((match = re.exec(sentenceBuf)) !== null) {
+          const piece = match[0].trim();
+          if (piece.length >= 4) {
+            sfx.enqueueSpeakSentence(voiceSessionId, piece, lang, replyMood);
+            consumed = match.index + match[0].length;
+          }
+        }
+        if (consumed > 0) {
+          sentenceBuf = sentenceBuf.slice(consumed);
+        }
+        if (force && sentenceBuf.trim()) {
+          sfx.enqueueSpeakSentence(voiceSessionId, sentenceBuf.trim(), lang, replyMood);
+          sentenceBuf = '';
+        }
+      };
 
       try {
         const resp = await fetch('/api/agent', {
@@ -229,6 +253,8 @@ export default function App() {
             replyMood = data.mood as VoiceMood;
           } else if (eventName === 'token' && typeof data.delta === 'string') {
             replyText += data.delta;
+            sentenceBuf += data.delta;
+            flushCompleteSentences(false);
           } else if (eventName === 'action') {
             if (data.type === 'set_theme' && (data.value === 'light' || data.value === 'dark')) {
               handleAgentAction({ type: 'set_theme', value: data.value });
@@ -239,7 +265,7 @@ export default function App() {
               handleAgentAction({
                 type: 'navigate',
                 value: data.value as PageRoute,
-                delayMs: typeof data.delayMs === 'number' ? data.delayMs : 1100,
+                delayMs: typeof data.delayMs === 'number' ? data.delayMs : 700,
               });
             } else if (data.type === 'cycle_ambient') {
               handleAgentAction({ type: 'cycle_ambient' });
@@ -264,6 +290,7 @@ export default function App() {
           }
         }
 
+        flushCompleteSentences(true);
         const cleanReply = replyText.trim();
         if (cleanReply) {
           voiceHistoryRef.current = [
@@ -271,10 +298,6 @@ export default function App() {
             { role: 'user', content: prompt },
             { role: 'assistant', content: cleanReply },
           ];
-          emitIslandPulse(lang === 'zh' ? '小葵开口中…' : 'Speaking…', 'VOICE');
-          await sfx.speakText(cleanReply, lang, replyMood, (isSpk) => {
-            setSpeakingTurnId(isSpk ? `voice-${Date.now()}` : null);
-          });
         }
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
