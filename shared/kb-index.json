@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-29T07:07:48.303Z",
-  "count": 62,
+  "generatedAt": "2026-12-29T07:47:31.019Z",
+  "count": 69,
   "chunks": [
     {
       "id": "kuilab-architecture",
@@ -26,20 +26,123 @@
     {
       "id": "profile-resume",
       "kind": "profile",
-      "title": "404_@林达（Linda）个人档案、理念与简历总览",
+      "title": "林仕逵（404_@林达 / Linda）教育背景、荣誉与简历总览",
       "tags": [
+        "林仕逵",
         "404_@林达",
         "Linda",
         "linsk27",
         "简历",
+        "惠州学院",
+        "软件工程",
         "关于我",
         "联系方式",
         "微信",
+        "邮箱",
         "技术栈",
-        "理念"
+        "荣誉",
+        "蓝桥杯"
       ],
       "url": "https://gblog.kuilab.cn/",
-      "content": "站主：404_@林达（英文名 Linda），身份：AI & Full-Stack Engineer，常驻 UTC+8 · China。核心理念：「先做能验证的东西，再谈它是否聪明。」——比起只做看起来不错的页面，更在意背后解决了什么真实问题，喜欢把零散混乱的流程做成能运行、能验证、有边界和回退路径的系统。核心方向：AI & Agent(Multi-Agent Workflow/Tool Calling / MCP/Agent Skills/RAG & LLM Eval/Generative UI)；Frontend & 3D(React 19 / Vue 3/TypeScript/Tailwind CSS v4/Canvas / Three.js/Motion UI)；Engineering(Node.js / Serverless/Electron / CLI/GitHub Actions CI/CD/Hugo / Content Ops/Local LLM Ops)。独立上线站点：GBlog(技术博客, https://gblog.kuilab.cn/)；面试边注(AI 面试官与图解题库, https://interview.linsk27.dpdns.org/)；大肥鱼账本(实时入账交互账本, https://dsmoney.kuilab.cn/)；Signal Atlas(Three.js 3D 工作站, https://linsk27.dpdns.org/)。联系方式：微信 linsk27，GitHub https://github.com/linsk27，博客 https://gblog.kuilab.cn/，Bilibili https://space.bilibili.com/674582664。"
+      "content": "姓名：林仕逵（网名 404_@林达 / Linda），求职方向：Web 开发 / AI 应用开发（2026 届），意向城市：广州 / 深圳。教育背景：惠州学院 软件工程（本科 · 2026 届）（2022.09 – 2026.06）。所获荣誉：全国大学生计算机设计大赛全国三等奖、蓝桥杯 C++ B 组广东省二等奖、三等奖、中国国际大学生创新大赛院赛特等奖、校数学竞赛三等奖、团支部十佳部长。核心技能：前端开发(Vue2 / Vue3/React/Nuxt3/TypeScript/Pinia/UniApp/H5/Element UI/Plus)；AI 应用(AI Agent/RAG/Embedding/向量检索/SSE)；后端与工程化(Flask/MySQL/SQLAlchemy/RESTful API/Vite/SSR/SSG/Nginx)；可视化(Three.js/ECharts/Canvas / 3D)。独立上线站点：GBlog(技术博客, https://gblog.kuilab.cn/)；面试边注(AI 面试官与图解题库, https://interview.linsk27.dpdns.org/)；大肥鱼账本(实时入账交互账本, https://dsmoney.kuilab.cn/)；Signal Atlas(Three.js 3D 工作站, https://linsk27.dpdns.org/)。联系方式：邮箱 1809578063@qq.com，微信 linsk27，GitHub https://github.com/linsk27，博客 https://gblog.kuilab.cn/，Bilibili https://space.bilibili.com/674582664。原版简历 PDF：/resume.pdf。"
+    },
+    {
+      "id": "intern-广东华南虎科技有限公司",
+      "kind": "profile",
+      "title": "实习经历：广东华南虎科技有限公司 · AI 应用开发实习生（2026.02 – 2026.08）",
+      "tags": [
+        "实习",
+        "经历",
+        "简历",
+        "广东华南虎科技有限公司",
+        "AI 应用开发实习生",
+        "竞见｜AI 品牌竞品调研智能体",
+        "STEMM 智能设备微信小程序"
+      ],
+      "url": "https://github.com/linsk27",
+      "content": "2026.02 – 2026.08 在 广东华南虎科技有限公司 担任 AI 应用开发实习生。竞见｜AI 品牌竞品调研智能体：独立开发工作流型调研智能体，串联品牌核验、公开资料检索、淘宝商品采集、内容校验与 PPT/HTML 报告生成。 要点：接入 OpenAI 兼容模型与 Tavily 搜索，以结构化输出、Pydantic 校验与有界重试提升稳定性。 基于 FastAPI/asyncio 编排 8 阶段可恢复流水线，结合 Playwright CDP、幂等检查点与 WebSocket 登录人工接管。 构建 SQLite FTS5 + Embedding + RRF 混合检索 RAG 知识库，结合 React/SSE 与分层会话记忆实现可溯源流式问答。 STEMM 智能设备微信小程序：面向家庭陪伴与安全看护，打通智能公仔语音交互及小车遥控、建图导航与异常告警闭环。 要点：基于 UniApp/Vue 3、Spring Boot 与 MQTT 打通声纹、唤醒词、音色克隆及陌生人/跌倒/火灾识别告警。 设计 HKDF/HMAC-SHA256 双向认证、AES-GCM 加密与 20-byte 分帧的 BLE 安全配网链路。 构建小车「云端发现、局域网直连」架构，实现 Cartographer 建图导航、双路监控与状态版本校验。"
+    },
+    {
+      "id": "intern-美的集团",
+      "kind": "profile",
+      "title": "实习经历：美的集团 · 前端开发实习生（2025.09 – 2026.01）",
+      "tags": [
+        "实习",
+        "经历",
+        "简历",
+        "美的集团",
+        "前端开发实习生",
+        "SRM 供应商关系管理系统"
+      ],
+      "url": "https://github.com/linsk27",
+      "content": "2025.09 – 2026.01 在 美的集团 担任 前端开发实习生。SRM 供应商关系管理系统：面向供应商准入、资质维护、银行账户、合同与授信/账期配置的多角色全生命周期协同平台。 要点：通过字典缓存、请求复用、局部监听与按区块挂载缩小更新范围，优化复杂表单联动性能。 将字段组件、显隐/禁用、校验与联动抽象为表单 Schema，维护依赖映射与状态转移规则。 结合角色 RBAC 与流程状态控制按钮入口，完善多角色页面权限管控。"
+    },
+    {
+      "id": "intern-厦门品牌方舟科技有限公司",
+      "kind": "profile",
+      "title": "实习经历：厦门品牌方舟科技有限公司 · 前端开发实习生（2024.04 – 2025.07）",
+      "tags": [
+        "实习",
+        "经历",
+        "简历",
+        "厦门品牌方舟科技有限公司",
+        "前端开发实习生",
+        "AMZ123 亚马逊账号模拟注册平台（已上线）"
+      ],
+      "url": "https://github.com/linsk27",
+      "content": "2024.04 – 2025.07 在 厦门品牌方舟科技有限公司 担任 前端开发实习生。AMZ123 亚马逊账号模拟注册平台（已上线）：面向跨境电商卖家的仿真开户模拟系统，帮助卖家提前熟悉注册流程并减少正式开户返工。 要点：基于 Vue3、TypeScript 与 Pinia 统一建模步骤进度、表单数据、材料状态与异常反馈。 使用 sessionStorage 快照配合路由守卫和步骤前置校验，实现刷新/误关断点续填与防非法跳步。 设计虚拟资料面板与一键填充交互，降低身份、地址、店铺等模拟资料重复录入成本。"
+    },
+    {
+      "id": "resume-proj-知境contextforgeai知识工作台",
+      "kind": "project",
+      "title": "简历项目：知境 ContextForge AI 知识工作台（毕设 · Vue3 + TS + Flask + MySQL + SSE）",
+      "tags": [
+        "简历",
+        "项目",
+        "知境 ContextForge AI 知识工作台",
+        "毕设 · Vue3 + TS + Flask + MySQL + SSE"
+      ],
+      "url": "https://github.com/linsk27",
+      "content": "知境 ContextForge AI 知识工作台（毕设 · Vue3 + TS + Flask + MySQL + SSE）：打通资料入库、上下文包、900/120 重叠分块、SHA-256 指纹与 Embedding 混合排序，支持 [S1] 来源追溯问答。"
+    },
+    {
+      "id": "resume-proj-aicms自动建站系统",
+      "kind": "project",
+      "title": "简历项目：AI + CMS 自动建站系统（计算机设计大赛国三 · Nuxt3 + Element Plus）",
+      "tags": [
+        "简历",
+        "项目",
+        "AI + CMS 自动建站系统",
+        "计算机设计大赛国三 · Nuxt3 + Element Plus"
+      ],
+      "url": "https://github.com/linsk27",
+      "content": "AI + CMS 自动建站系统（计算机设计大赛国三 · Nuxt3 + Element Plus）：Schema 驱动低代码渲染与 AI 受控结构化生成，结合 SSR/SSG、懒加载与 Promise.allSettled 批量素材容错。"
+    },
+    {
+      "id": "resume-proj-三维数字孪生可视化平台",
+      "kind": "project",
+      "title": "简历项目：三维数字孪生可视化平台（项目实践 · Three.js + ECharts）",
+      "tags": [
+        "简历",
+        "项目",
+        "三维数字孪生可视化平台",
+        "项目实践 · Three.js + ECharts"
+      ],
+      "url": "https://linsk27.dpdns.org/",
+      "content": "三维数字孪生可视化平台（项目实践 · Three.js + ECharts）：覆盖智慧园区/工厂/水库场景，基于 Raycaster 拾取、世界坐标投影与视口边界检测解决弹窗遮挡越界问题。"
+    },
+    {
+      "id": "resume-proj-竞见ai品牌竞品调研智能体",
+      "kind": "project",
+      "title": "简历项目：竞见 · AI 品牌竞品调研智能体（AI Agent · 核心作者）",
+      "tags": [
+        "简历",
+        "项目",
+        "竞见 · AI 品牌竞品调研智能体",
+        "AI Agent · 核心作者"
+      ],
+      "url": "https://linsk27.github.io/projects/jingjian/",
+      "content": "竞见 · AI 品牌竞品调研智能体（AI Agent · 核心作者）：8 阶段可恢复调研流水线、Playwright CDP 采集、混合检索 RAG 与可溯源 PPT/HTML 报告。"
     },
     {
       "id": "project-jingjian",

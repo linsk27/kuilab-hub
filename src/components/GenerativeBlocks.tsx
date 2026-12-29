@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Check, Copy, Download, FileText, Globe, Printer } from 'lucide-react';
+import { ArrowUpRight, Briefcase, Check, Copy, Download, Eye, FileText, Globe, GraduationCap, Mail, Printer } from 'lucide-react';
 import { FALLBACK_ARTICLES, PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, GenerativeComponentType, LangCode } from '../types/kui';
@@ -23,6 +23,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
   onPreviewUrl,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const t = TRANSLATIONS[lang];
 
   if (component === 'LiveSiteEmbed') {
@@ -214,6 +215,16 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
       }
     };
 
+    const copyEmail = async () => {
+      try {
+        await navigator.clipboard.writeText(PROFILE.email);
+        setCopiedEmail(true);
+        window.setTimeout(() => setCopiedEmail(false), 1800);
+      } catch {
+        setCopiedEmail(false);
+      }
+    };
+
     const downloadMarkdown = () => {
       const lines = [
         `# ${RESUME.name}`,
@@ -221,68 +232,48 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
         '',
         RESUME.summary,
         '',
-        '## 核心技术方向',
+        '## 教育背景',
+        `- **${RESUME.education.school}** · ${RESUME.education.major}（${RESUME.education.period}）`,
+        `- 荣誉：${RESUME.education.honors.join('、')}`,
+        '',
+        '## 技能概览',
         ...RESUME.focusAreas.map((g) => `- **${g.group}**：${g.items.join(' / ')}`),
         '',
-        '## 代表项目',
-        ...RESUME.highlights.map((h) => `- **${h.name}**（${h.role}）：${h.detail}  \n  ${h.url}`),
+        '## 实习经历',
+        ...RESUME.internships.flatMap((intern) => [
+          `### ${intern.company} · ${intern.role}（${intern.period}）`,
+          ...intern.projects.flatMap((p) => [
+            `- **${p.name}**：${p.summary}`,
+            ...p.bullets.map((b) => `  - ${b}`),
+          ]),
+          '',
+        ]),
+        '## 项目经历',
+        ...RESUME.highlights.map((h) => `- **${h.name}**（${h.role}）：${h.detail}`),
         '',
         '## 联系方式',
+        `- 邮箱：${PROFILE.email}`,
         `- 微信：${PROFILE.wechat}`,
         `- GitHub：${PROFILE.github}`,
         `- GBlog：${PROFILE.blog}`,
-        `- Bilibili：${PROFILE.bilibili}`,
       ];
       const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = '404_Linda_Resume.md';
+      a.download = '林仕逵_Web_AI应用开发_简历.md';
       a.click();
       URL.revokeObjectURL(url);
     };
 
-    const printResume = () => {
+    const openPdfPreview = () => {
       if (RESUME.pdfUrl) {
-        window.open(RESUME.pdfUrl, '_blank', 'noopener,noreferrer');
-        return;
+        if (onPreviewUrl) {
+          onPreviewUrl(`${RESUME.name} · PDF`, RESUME.pdfUrl);
+        } else {
+          window.open(RESUME.pdfUrl, '_blank', 'noopener,noreferrer');
+        }
       }
-      const win = window.open('', '_blank', 'width=840,height=960');
-      if (!win) return;
-      win.document.write(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>${RESUME.name} - 简历</title>
-<style>
-  body{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans SC",sans-serif;color:#111;max-width:740px;margin:36px auto;padding:0 24px;line-height:1.6;}
-  h1{margin:0;font-size:26px;} .sub{color:#555;font-size:13px;margin-top:4px;font-family:monospace;}
-  .summary{margin:16px 0;padding:12px 14px;background:#f5f5f6;border-left:3px solid #111;font-size:13.5px;}
-  h2{font-size:14px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #ddd;padding-bottom:6px;margin-top:24px;}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px;}
-  .box{border:1px solid #e4e4e7;border-radius:8px;padding:10px;font-size:12px;}
-  .box b{display:block;margin-bottom:6px;font-family:monospace;}
-  .proj{margin:12px 0;} .proj-head{display:flex;justify-content:space-between;font-weight:600;font-size:14px;}
-  .proj-role{color:#666;font-weight:400;font-size:12px;font-family:monospace;}
-  .proj-desc{font-size:13px;color:#333;margin:4px 0 0;}
-  .foot{margin-top:26px;padding-top:12px;border-top:1px dashed #ccc;font-size:12px;color:#555;display:flex;gap:18px;flex-wrap:wrap;font-family:monospace;}
-</style></head><body>
-  <h1>${RESUME.name}</h1>
-  <div class="sub">${RESUME.title} · ${RESUME.location}</div>
-  <div class="summary">${RESUME.summary}</div>
-  <h2>Skills</h2>
-  <div class="grid">${RESUME.focusAreas
-    .map((g) => `<div class="box"><b>${g.group}</b>${g.items.join(' · ')}</div>`)
-    .join('')}</div>
-  <h2>Selected Projects</h2>
-  ${RESUME.highlights
-    .map(
-      (h) =>
-        `<div class="proj"><div class="proj-head"><span>${h.name}</span><span class="proj-role">${h.role}</span></div><p class="proj-desc">${h.detail}</p></div>`
-    )
-    .join('')}
-  <div class="foot"><span>WeChat: ${PROFILE.wechat}</span><span>GitHub: ${PROFILE.github}</span><span>Blog: ${PROFILE.blog}</span></div>
-</body></html>`);
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 180);
     };
 
     return (
@@ -307,20 +298,32 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={printResume}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--invert-bg)] px-3 py-1.5 text-xs font-medium text-[var(--invert-text)] transition hover:opacity-90"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              {RESUME.pdfUrl ? t.resume.viewPdf : t.resume.printPdf}
-            </button>
+            {RESUME.pdfUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={openPdfPreview}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--invert-bg)] px-3 py-1.5 text-xs font-medium text-[var(--invert-text)] transition hover:opacity-90"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  {t.resume.viewPdf}
+                </button>
+                <a
+                  href={RESUME.pdfUrl}
+                  download="林仕逵_Web_AI应用开发_简历.pdf"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  PDF
+                </a>
+              </>
+            )}
             <button
               type="button"
               onClick={downloadMarkdown}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Printer className="h-3.5 w-3.5" />
               MD
             </button>
           </div>
@@ -332,8 +335,34 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
             {t.resume.summary}
           </p>
 
-          {/* 3 Skill Pillars */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {/* Education & Honors */}
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="h-3.5 w-3.5 text-[var(--text)]" />
+                <span className="text-xs font-semibold text-[var(--text)]">
+                  {RESUME.education.school}
+                </span>
+                <span className="text-xs text-[var(--text-2)]">{RESUME.education.major}</span>
+              </div>
+              <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
+                {RESUME.education.period}
+              </span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {RESUME.education.honors.map((honor) => (
+                <span
+                  key={honor}
+                  className="rounded-md border border-[var(--border)] bg-[var(--surface-solid)] px-2 py-0.5 text-[10.5px] text-[var(--text-2)]"
+                >
+                  {honor}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Skills Matrix */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {RESUME.focusAreas.map((area) => (
               <div
                 key={area.group}
@@ -354,6 +383,67 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* 3-Company Internship Timeline */}
+          <div>
+            <div className="font-mono-ui mb-2.5 flex items-center gap-1.5 text-[10.5px] tracking-wider text-[var(--text-3)]">
+              <Briefcase className="h-3 w-3" />
+              <span>{t.resume.internshipsTitle}</span>
+            </div>
+            <div className="space-y-2.5">
+              {RESUME.internships.map((intern) => (
+                <div
+                  key={`${intern.company}-${intern.period}`}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-xs font-semibold text-[var(--text)]">
+                        {intern.company}
+                      </span>
+                      <span className="text-[11px] text-[var(--text-2)]">{intern.role}</span>
+                    </div>
+                    <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
+                      {intern.period}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 space-y-3">
+                    {intern.projects.map((proj) => (
+                      <div key={proj.name}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[var(--text)]">
+                            {proj.name}
+                          </span>
+                          {proj.url && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewUrl?.(proj.name, proj.url)}
+                              className="font-mono-ui inline-flex cursor-pointer items-center gap-0.5 text-[10.5px] text-[var(--text-3)] hover:text-[var(--text)]"
+                            >
+                              {t.resume.preview}
+                              <ArrowUpRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <ul className="mt-1.5 space-y-1">
+                          {proj.bullets.map((b) => (
+                            <li
+                              key={b}
+                              className="flex items-start gap-2 text-[11.5px] leading-relaxed text-[var(--text-2)]"
+                            >
+                              <span className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-[var(--text-3)]" />
+                              <span>{b}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Flagship Projects */}
@@ -390,8 +480,16 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
             <button
               type="button"
-              onClick={copyWeChat}
+              onClick={copyEmail}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+            >
+              {copiedEmail ? <Check className="h-3.5 w-3.5" /> : <Mail className="h-3.5 w-3.5" />}
+              {copiedEmail ? '已复制邮箱' : PROFILE.email}
+            </button>
+            <button
+              type="button"
+              onClick={copyWeChat}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? t.pass.wechatCopied : `${t.pass.wechatBtn} ${PROFILE.wechat}`}

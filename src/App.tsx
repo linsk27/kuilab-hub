@@ -542,7 +542,7 @@ export default function App() {
           {route === 'sites' && <SitesPage lang={lang} />}
           {(route === 'projects' || route === 'writing') && (
             <WorkPage
-              initialTab={route === 'writing' ? 'writing' : 'projects'}
+              initialTab={route === 'projects' ? 'github' : 'writing'}
               articles={articles}
               lang={lang}
               onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
@@ -642,7 +642,9 @@ export default function App() {
               <iframe
                 src={previewModal.url}
                 title={previewModal.title}
-                className="flex-1 border-0 bg-[var(--bg)]"
+                className={`flex-1 border-0 ${
+                  previewModal.url.toLowerCase().endsWith('.pdf') ? 'bg-white' : 'bg-[var(--bg)]'
+                }`}
                 allow="clipboard-write; fullscreen"
               />
             </motion.div>

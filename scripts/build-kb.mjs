@@ -95,16 +95,43 @@ chunks.push({
 chunks.push({
   id: 'profile-resume',
   kind: 'profile',
-  title: '404_@林达（Linda）个人档案、理念与简历总览',
-  tags: ['404_@林达', 'Linda', 'linsk27', '简历', '关于我', '联系方式', '微信', '技术栈', '理念'],
+  title: '林仕逵（404_@林达 / Linda）教育背景、荣誉与简历总览',
+  tags: ['林仕逵', '404_@林达', 'Linda', 'linsk27', '简历', '惠州学院', '软件工程', '关于我', '联系方式', '微信', '邮箱', '技术栈', '荣誉', '蓝桥杯'],
   url: PROFILE.blog,
   content:
-    `站主：${PROFILE.handle}（英文名 ${PROFILE.alias}），身份：${PROFILE.role}，常驻 ${RESUME.location}。` +
-    `核心理念：「${PROFILE.motto}」——比起只做看起来不错的页面，更在意背后解决了什么真实问题，喜欢把零散混乱的流程做成能运行、能验证、有边界和回退路径的系统。` +
-    `核心方向：${RESUME.focusAreas.map((a) => `${a.group}(${a.items.join('/')})`).join('；')}。` +
+    `姓名：${PROFILE.realName}（网名 ${PROFILE.handle} / ${PROFILE.alias}），求职方向：${PROFILE.role}，意向城市：${RESUME.location}。` +
+    `教育背景：${RESUME.education.school} ${RESUME.education.major}（${RESUME.education.period}）。` +
+    `所获荣誉：${RESUME.education.honors.join('、')}。` +
+    `核心技能：${RESUME.focusAreas.map((a) => `${a.group}(${a.items.join('/')})`).join('；')}。` +
     `独立上线站点：${LIVE_SITES.map((s) => `${s.name}(${s.subtitle}, ${s.url})`).join('；')}。` +
-    `联系方式：微信 ${PROFILE.wechat}，GitHub ${PROFILE.github}，博客 ${PROFILE.blog}，Bilibili ${PROFILE.bilibili}。`,
+    `联系方式：邮箱 ${PROFILE.email}，微信 ${PROFILE.wechat}，GitHub ${PROFILE.github}，博客 ${PROFILE.blog}，Bilibili ${PROFILE.bilibili}。原版简历 PDF：/resume.pdf。`,
 });
+
+// 2b. Authentic Internship & Resume Project Chunks
+for (const intern of RESUME.internships || []) {
+  const details = intern.projects
+    .map((p) => `${p.name}：${p.summary} 要点：${p.bullets.join(' ')}`)
+    .join(' ');
+  chunks.push({
+    id: `intern-${intern.company.replace(/[^a-zA-Z0-9\u4e00-\u9fff]+/g, '')}`,
+    kind: 'profile',
+    title: `实习经历：${intern.company} · ${intern.role}（${intern.period}）`,
+    tags: ['实习', '经历', '简历', intern.company, intern.role, ...intern.projects.map((p) => p.name)],
+    url: PROFILE.github,
+    content: `${intern.period} 在 ${intern.company} 担任 ${intern.role}。${details}`,
+  });
+}
+
+for (const h of RESUME.highlights || []) {
+  chunks.push({
+    id: `resume-proj-${h.name.replace(/[^a-zA-Z0-9\u4e00-\u9fff]+/g, '').toLowerCase()}`,
+    kind: 'project',
+    title: `简历项目：${h.name}（${h.role}）`,
+    tags: ['简历', '项目', h.name, h.role],
+    url: h.url,
+    content: `${h.name}（${h.role}）：${h.detail}`,
+  });
+}
 
 // 3. Structured Project Facts
 for (const p of PROJECTS) {

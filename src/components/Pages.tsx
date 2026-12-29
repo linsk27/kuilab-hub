@@ -88,13 +88,13 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
 };
 
 export const WorkPage: React.FC<{
-  initialTab?: 'projects' | 'writing';
+  initialTab?: 'writing' | 'github';
   articles: ArticleItem[];
   lang: LangCode;
   onPreviewUrl: (title: string, url: string) => void;
-}> = ({ initialTab = 'projects', articles, lang, onPreviewUrl }) => {
+}> = ({ initialTab = 'writing', articles, lang, onPreviewUrl }) => {
   const t = TRANSLATIONS[lang];
-  const [tab, setTab] = useState<'projects' | 'writing' | 'activity'>(initialTab);
+  const [tab, setTab] = useState<'writing' | 'github'>(initialTab);
   const [viewMode, setViewMode] = useState<'grid' | 'stack'>('grid');
   const [morphedProject, setMorphedProject] = useState<ProjectItem | null>(null);
   const [hoveredArticle, setHoveredArticle] = useState<{
@@ -153,52 +153,15 @@ export const WorkPage: React.FC<{
         <SpringTabs
           layoutId="work-spring-tabs"
           items={[
-            { id: 'projects', label: t.workTabs.projects },
             { id: 'writing', label: t.workTabs.writing },
-            { id: 'activity', label: t.workTabs.github },
+            { id: 'github', label: t.workTabs.github },
           ]}
           activeId={tab}
           onChange={setTab}
           size="md"
         />
 
-        {tab === 'projects' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {viewMode === 'grid' && (
-              <div className="flex flex-wrap gap-1.5">
-                {categories.map((c) => {
-                  const active = c === cat;
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setCat(c)}
-                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
-                        active
-                          ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                      }`}
-                    >
-                      {c === ALL_CAT ? t.workTabs.all : c}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <SpringTabs
-              layoutId="work-view-mode"
-              items={[
-                { id: 'grid', label: t.workTabs.grid, icon: LayoutGrid },
-                { id: 'stack', label: t.workTabs.stack, icon: Layers },
-              ]}
-              activeId={viewMode}
-              onChange={setViewMode}
-            />
-          </div>
-        )}
-
-        {tab === 'writing' && (
+        {tab === 'writing' ? (
           <a
             href={PROFILE.blog}
             target="_blank"
@@ -208,71 +171,128 @@ export const WorkPage: React.FC<{
             gblog.kuilab.cn
             <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
+        ) : (
+          <a
+            href={PROFILE.github}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono-ui inline-flex items-center gap-1 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+          >
+            github.com/linsk27
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
         )}
       </div>
 
-      {tab === 'projects' &&
-        (viewMode === 'stack' ? (
-          <ProjectCardStack
-            projects={localizedProjects}
-            lang={lang}
-            onPreviewUrl={onPreviewUrl}
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {visible.map((p) => (
-              <motion.div
-                key={p.id}
-                layoutId={`proj-morph-${p.id}`}
-                onClick={() => setMorphedProject(p)}
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
-                  e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
-                }}
-                transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col justify-between rounded-2xl p-5"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-ui text-[11px] text-[var(--text-3)]">
-                      {p.category}
-                    </span>
-                    <Globe className="h-3.5 w-3.5 text-[var(--text-3)] transition group-hover:text-[var(--text)]" />
-                  </div>
-                  <h2 className="mt-3 text-base font-semibold text-[var(--text)]">
-                    {p.name}
-                  </h2>
-                  <p className="mt-2 text-xs leading-relaxed text-[var(--text-2)]">
-                    {p.summary}
-                  </p>
-                </div>
+      {tab === 'github' && (
+        <div className="space-y-6">
+          <GithubTelemetryWidget showRepos lang={lang} />
 
-                <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-3">
+          {/* Merged Projects Showcase inside GitHub Tab */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono-ui text-xs font-semibold tracking-wider text-[var(--text)]">
+                  {t.workTabs.projects.toUpperCase()}
+                </span>
+                {viewMode === 'grid' && (
                   <div className="flex flex-wrap gap-1.5">
-                    {p.stack.slice(0, 2).map((s) => (
-                      <span
-                        key={s}
-                        className="font-mono-ui text-[10.5px] text-[var(--text-3)]"
-                      >
-                        {s}
-                      </span>
-                    ))}
+                    {categories.map((c) => {
+                      const active = c === cat;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setCat(c)}
+                          className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition ${
+                            active
+                              ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {c === ALL_CAT ? t.workTabs.all : c}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-0.5 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                )}
+              </div>
+
+              <SpringTabs
+                layoutId="work-view-mode"
+                items={[
+                  { id: 'grid', label: t.workTabs.grid, icon: LayoutGrid },
+                  { id: 'stack', label: t.workTabs.stack, icon: Layers },
+                ]}
+                activeId={viewMode}
+                onChange={setViewMode}
+              />
+            </div>
+
+            {viewMode === 'stack' ? (
+              <ProjectCardStack
+                projects={localizedProjects}
+                lang={lang}
+                onPreviewUrl={onPreviewUrl}
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.map((p) => (
+                  <motion.div
+                    key={p.id}
+                    layoutId={`proj-morph-${p.id}`}
+                    onClick={() => setMorphedProject(p)}
+                    onPointerMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
+                      e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
+                    }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col justify-between rounded-2xl p-5"
                   >
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </motion.div>
-            ))}
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-ui text-[11px] text-[var(--text-3)]">
+                          {p.category}
+                        </span>
+                        <Globe className="h-3.5 w-3.5 text-[var(--text-3)] transition group-hover:text-[var(--text)]" />
+                      </div>
+                      <h2 className="mt-3 text-base font-semibold text-[var(--text)]">
+                        {p.name}
+                      </h2>
+                      <p className="mt-2 text-xs leading-relaxed text-[var(--text-2)]">
+                        {p.summary}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.stack.slice(0, 2).map((s) => (
+                          <span
+                            key={s}
+                            className="font-mono-ui text-[10.5px] text-[var(--text-3)]"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-0.5 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            )}
           </div>
-        ))}
+        </div>
+      )}
 
       {/* Shared-Element Morphing Project Sheet */}
       <AnimatePresence>
@@ -405,8 +425,6 @@ export const WorkPage: React.FC<{
           </AnimatePresence>
         </div>
       )}
-
-      {tab === 'activity' && <GithubTelemetryWidget showRepos lang={lang} />}
     </motion.div>
   );
 };
@@ -465,8 +483,8 @@ export const AboutPage: React.FC<{
               {t.aboutProfile.bio}
             </p>
 
-            {/* 3 Core Focus Pillars */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {/* 4 Core Focus Pillars */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {RESUME.focusAreas.map((area) => (
                 <div
                   key={area.group}
@@ -476,7 +494,7 @@ export const AboutPage: React.FC<{
                     {area.group}
                   </div>
                   <div className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-3)]">
-                    {area.items.slice(0, 3).join(' · ')}
+                    {area.items.slice(0, 4).join(' · ')}
                   </div>
                 </div>
               ))}
@@ -510,10 +528,19 @@ export const AboutPage: React.FC<{
               <FileText className="h-3.5 w-3.5" />
               {t.aboutProfile.askMeBtn}
             </button>
+            <a
+              href="/resume.pdf"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+            >
+              {t.resume.viewPdf}
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
             <button
               type="button"
               onClick={() => onNavigate('sites')}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
             >
               <Globe className="h-3.5 w-3.5" />
               {t.aboutProfile.openSitesBtn}

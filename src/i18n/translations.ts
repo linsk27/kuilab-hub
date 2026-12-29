@@ -172,7 +172,10 @@ export interface TranslationPack {
   };
   resume: {
     viewPdf: string;
+    downloadPdf: string;
     printPdf: string;
+    educationTitle: string;
+    internshipsTitle: string;
     selectedProjects: string;
     preview: string;
     summary: string;
@@ -372,13 +375,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       },
     },
     resume: {
-      viewPdf: '查看 PDF',
+      viewPdf: '预览 PDF',
+      downloadPdf: '下载 PDF',
       printPdf: '打印 / 存 PDF',
-      selectedProjects: '代表项目',
+      educationTitle: '教育背景与荣誉',
+      internshipsTitle: '实习经历',
+      selectedProjects: '项目经历',
       preview: '预览',
       summary:
-        '专注 AI Agent 工作流、Generative UI、确定性开发者工具与交互式 Web/3D 体验。坚持工程可验证、可观测、可回退。',
-      location: 'UTC+8 · 中国',
+        '惠州学院 2026 届软件工程本科，具备广东华南虎、美的集团与厦门品牌方舟三段全栈 / AI 应用开发实习经历；专注 AI Agent 工作流编排、RAG 混合检索、Vue3 / React 复杂表单架构与 Three.js 三维可视化。',
+      location: '广州 / 深圳 · 2026 届',
     },
     chat: { back: '返回', thinking: '思考中…', placeholder: '继续向 KUI 提问…' },
     island: {
@@ -416,7 +422,7 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
     askPlaceholder: 'Ask KUI anything, or type a command…',
     meLabel: 'Me',
     meSub: 'Resume',
-    mePrompt: 'Introduce 404_@Linda with her resume',
+    mePrompt: 'Introduce 404_@Linda (Shikui Lin) with his resume',
     projectsLabel: 'Projects',
     projectsPrompt: 'Show flagship AI projects',
     sitesLabel: 'Sites',
@@ -573,13 +579,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       },
     },
     resume: {
-      viewPdf: 'View PDF',
+      viewPdf: 'Preview PDF',
+      downloadPdf: 'Download PDF',
       printPdf: 'Print / Save PDF',
+      educationTitle: 'EDUCATION & HONORS',
+      internshipsTitle: 'INTERNSHIPS',
       selectedProjects: 'SELECTED PROJECTS',
       preview: 'Preview',
       summary:
-        'Specializing in AI Agent workflows, Generative UI, deterministic developer tooling, and interactive Web/3D systems built for verifiability and rollback safety.',
-      location: 'UTC+8 · China',
+        'B.Eng. Software Engineering (2026, Huizhou University) with 3 internships at South China Tiger Tech, Midea Group, and BrandArk (AMZ123). Focused on AI Agent workflows, hybrid RAG, Vue3/React schema architectures, and Three.js digital twins.',
+      location: 'Guangzhou / Shenzhen',
     },
     chat: { back: 'Back', thinking: 'Thinking…', placeholder: 'Follow up with KUI…' },
     island: {
@@ -802,13 +811,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       },
     },
     resume: {
-      viewPdf: 'PDF を見る',
+      viewPdf: 'PDF プレビュー',
+      downloadPdf: 'PDF 保存',
       printPdf: '印刷 / PDF 保存',
+      educationTitle: '学歴・受賞歴',
+      internshipsTitle: 'インターンシップ経験',
       selectedProjects: '主なプロジェクト',
       preview: 'プレビュー',
       summary:
-        'AI Agent ワークフロー、Generative UI、決定論的開発ツール、Web/3D インタラクションを専門とし、検証可能性と安全なロールバックを重視しています。',
-      location: 'UTC+8 · 中国',
+        '恵州学院 ソフトウェア工学（2026年卒）。広東華南虎科技・美的集団・廈門品牌方舟での 3 社のインターン経験を持ち、AI Agent パイプライン、ハイブリッド RAG、Vue3/React 設計、Three.js 可視化を専門としています。',
+      location: '広州 / 深圳',
     },
     chat: { back: '戻る', thinking: '思考中…', placeholder: '続けて KUI に質問…' },
     island: {
@@ -1031,13 +1043,16 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       },
     },
     resume: {
-      viewPdf: 'Voir PDF',
+      viewPdf: 'Aperçu PDF',
+      downloadPdf: 'Télécharger PDF',
       printPdf: 'Imprimer / PDF',
+      educationTitle: 'FORMATION & DISTINCTIONS',
+      internshipsTitle: 'STAGES',
       selectedProjects: 'PROJETS SÉLECTIONNÉS',
       preview: 'Aperçu',
       summary:
-        'Spécialisée en workflows AI Agent, Generative UI, outils développeurs déterministes et interfaces Web/3D conçues pour la fiabilité et la vérifiabilité.',
-      location: 'UTC+8 · Chine',
+        'Diplômé en Génie Logiciel (2026, Université de Huizhou) avec 3 stages chez South China Tiger Tech, Midea Group et BrandArk (AMZ123) — spécialisé en AI Agent, RAG hybride, Vue3/React et Three.js.',
+      location: 'Guangzhou / Shenzhen',
     },
     chat: { back: 'Retour', thinking: 'Réflexion…', placeholder: 'Poursuivre avec KUI…' },
     island: {

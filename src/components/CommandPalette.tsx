@@ -29,7 +29,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const t = TRANSLATIONS[lang].palette;
   const commands = [
     { label: t.commands.sites, action: 'nav', value: 'sites' },
-    { label: t.commands.work, action: 'nav', value: 'projects' },
+    { label: t.commands.work, action: 'nav', value: 'writing' },
     { label: t.commands.play, action: 'nav', value: 'lab' },
     { label: t.commands.about, action: 'nav', value: 'about' },
     { label: t.commands.github, action: 'ask', value: t.commands.githubPrompt },
