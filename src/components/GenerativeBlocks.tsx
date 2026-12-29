@@ -489,7 +489,15 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
             >
               {copiedEmail ? <Check className="h-3.5 w-3.5" /> : <Mail className="h-3.5 w-3.5" />}
-              {copiedEmail ? '已复制邮箱' : PROFILE.email}
+              {copiedEmail
+                ? lang === 'en'
+                  ? 'Email Copied'
+                  : lang === 'ja'
+                    ? 'メールをコピー済'
+                    : lang === 'fr'
+                      ? 'E-mail copié'
+                      : '已复制邮箱'
+                : PROFILE.email}
             </button>
             <button
               type="button"
@@ -544,7 +552,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--invert-bg)] px-3.5 py-2 text-xs font-medium text-[var(--invert-text)] transition hover:opacity-90"
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? '已复制 linsk27' : `微信 ${PROFILE.wechat}`}
+          {copied ? t.pass.wechatCopied : `${t.pass.wechatBtn} ${PROFILE.wechat}`}
         </button>
         {[
           { label: 'GitHub', href: PROFILE.github },

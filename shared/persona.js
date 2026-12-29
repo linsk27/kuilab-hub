@@ -10,14 +10,22 @@ export const KUI_ROLE = {
 };
 
 const LANG_INSTRUCTIONS = {
-  zh: '请使用自然简洁的简体中文回复。',
-  en: 'Reply strictly in crisp, natural English.',
-  ja: '自然で簡潔な日本語で回答してください。',
-  fr: 'Réponds strictement en français clair et concis.',
+  zh: '请 100% 使用自然简洁的简体中文回复。',
+  en: 'CRITICAL LANGUAGE LOCK: Reply 100% in crisp, natural English ONLY. Even though the reference knowledge base below is written in Chinese, translate EVERY fact, heading, bullet point, and summary into English. Output ZERO Chinese characters.',
+  ja: '言語厳守ルール：回答は 100% 自然な日本語のみで出力してください。下の参考ナレッジが中国語でも、すべての見出し・箇条書き・説明を自然な日本語へ翻訳し、中国語（簡体字）を混ぜないでください。',
+  fr: 'RÈGLE DE LANGUE STRICTE : Réponds 100 % en français clair et naturel uniquement. Même si les extraits ci-dessous sont en chinois, traduis intégralement chaque titre, puce et explication en français sans aucun caractère chinois.',
+};
+
+const LANG_FINAL_REMINDER = {
+  zh: '【输出要求】全部使用简体中文回答。',
+  en: 'FINAL REMINDER: Write your entire response strictly in English only. Translate all Chinese KB facts into natural English.',
+  ja: '最終確認：必ずすべて自然な日本語のみで回答してください（中国語の出力禁止）。',
+  fr: 'RAPPEL FINAL : Rédige toute ta réponse strictement en français uniquement (zéro chinois).',
 };
 
 export function buildGroundedSystemPrompt(retrievedChunks, slotResult, kbStats, lang = 'zh') {
   const langRule = LANG_INSTRUCTIONS[lang] || LANG_INSTRUCTIONS.zh;
+  const finalReminder = LANG_FINAL_REMINDER[lang] || LANG_FINAL_REMINDER.zh;
   const kbBlock = retrievedChunks
     .map((c, idx) => {
       const meta = [c.kind, c.date, c.url].filter(Boolean).join(' | ');
@@ -59,5 +67,7 @@ export function buildGroundedSystemPrompt(retrievedChunks, slotResult, kbStats, 
 4. **配合槽位与页面引导**：如果本轮已挂载简历/项目/站点组件或有推荐路由，正文精炼总结并自然提示访客点下方组件或路由按钮，不要把整张卡片逐行重复念一遍。
 
 ## 个人知识库命中片段（Top-${retrievedChunks.length}）
-${kbBlock}`;
+${kbBlock}
+
+## ${finalReminder}`;
 }

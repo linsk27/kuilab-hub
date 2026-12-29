@@ -130,10 +130,17 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
         .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 600) }))
     : [];
 
+  const LANG_SUFFIX = {
+    zh: '',
+    en: '\n\n[Reply strictly in natural English only. Translate any Chinese knowledge snippets into English.]',
+    ja: '\n\n[必ず自然な日本語のみで回答してください。中国語を混ぜないでください。]',
+    fr: '\n\n[Réponds uniquement en français naturel. Traduis toute information chinoise en français.]',
+  };
+
   const messages = [
     { role: 'system', content: buildGroundedSystemPrompt(kbChunks, slotResult, kbStats, lang) },
     ...safeHistory,
-    { role: 'user', content: prompt },
+    { role: 'user', content: `${prompt}${LANG_SUFFIX[lang] || ''}` },
   ];
 
   for (const model of candidates) {
@@ -182,7 +189,7 @@ export async function handleAgentRequest(req, res) {
   }
 
   const t0 = Date.now();
-  const slotResult = resolveSlotsAndRoute(prompt);
+  const slotResult = resolveSlotsAndRoute(prompt, lang);
   const hasKey = Boolean((process.env.ZHIPU_API_KEY || process.env.LLM_API_KEY || '').trim());
   const modelTag = hasKey ? process.env.LLM_MODEL || DEFAULT_MODEL : 'local';
 

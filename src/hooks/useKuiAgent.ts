@@ -155,9 +155,15 @@ export function useKuiAgent(
       setCoreState('idle');
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
+      const netErr: Record<LangCode, string> = {
+        zh: '连接中断，请重试。',
+        en: 'Connection interrupted. Please try again.',
+        ja: '接続が中断されました。もう一度お試しください。',
+        fr: 'Connexion interrompue. Veuillez réessayer.',
+      };
       updateTurn((t) => ({
         ...t,
-        tokens: ['连接中断，请重试。'],
+        tokens: [netErr[lang] || netErr.zh],
         isStreaming: false,
       }));
       setCoreState('idle');

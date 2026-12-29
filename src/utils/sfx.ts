@@ -4,10 +4,10 @@
  */
 
 const LANG_VOICE_CLIPS: Record<string, string> = {
-  zh: '/audio/hello-zh.mp3',
-  en: '/audio/hello-en.mp3',
-  ja: '/audio/hello-ja.mp3',
-  fr: '/audio/hello-fr.mp3',
+  zh: '/audio/hello-zh.mp3?v=2',
+  en: '/audio/hello-en.mp3?v=2',
+  ja: '/audio/hello-ja.mp3?v=2',
+  fr: '/audio/hello-fr.mp3?v=2',
 };
 
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
