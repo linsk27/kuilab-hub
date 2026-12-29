@@ -192,6 +192,7 @@ export default function App() {
       voiceAbortRef.current?.abort();
       const controller = new AbortController();
       voiceAbortRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 14_000);
       setVoiceBusy(true);
 
       let replyText = '';
@@ -263,7 +264,6 @@ export default function App() {
           }
         }
 
-        setVoiceBusy(false);
         const cleanReply = replyText.trim();
         if (cleanReply) {
           voiceHistoryRef.current = [
@@ -271,14 +271,18 @@ export default function App() {
             { role: 'user', content: prompt },
             { role: 'assistant', content: cleanReply },
           ];
-          sfx.speakText(cleanReply, lang, replyMood, (isSpk) => {
+          emitIslandPulse(lang === 'zh' ? '小葵开口中…' : 'Speaking…', 'VOICE');
+          await sfx.speakText(cleanReply, lang, replyMood, (isSpk) => {
             setSpeakingTurnId(isSpk ? `voice-${Date.now()}` : null);
           });
         }
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
-          setVoiceBusy(false);
+          emitIslandPulse(lang === 'zh' ? '回复超时，再试一次吧' : 'Reply timeout', 'VOICE');
         }
+      } finally {
+        window.clearTimeout(timeoutId);
+        setVoiceBusy(false);
       }
     },
     [lang, handleAgentAction]
@@ -286,12 +290,10 @@ export default function App() {
 
   const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
 
-  const { listening, transcribing, micLevelRef, toggleListening } = useVoiceAssistant(
-    lang,
-    (spokenText) => {
+  const { listening, transcribing, micLevelRef, toggleListening, cancelAllVoice } =
+    useVoiceAssistant(lang, (spokenText) => {
       askVoiceDirect(spokenText);
-    }
-  );
+    });
 
   const effectiveCoreState: CoreState = listening
     ? 'listening'
@@ -789,7 +791,14 @@ export default function App() {
         coreState={effectiveCoreState}
         micLevelRef={micLevelRef}
         inChat={inChat}
-        onToggleMic={toggleListening}
+        onToggleMic={() => {
+          if (voiceBusy) {
+            handleStopSpeaking();
+            cancelAllVoice();
+            return;
+          }
+          toggleListening();
+        }}
         onStopSpeaking={handleStopSpeaking}
       />
 

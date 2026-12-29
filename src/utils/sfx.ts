@@ -269,6 +269,7 @@ class SoundEngine {
     this.onSpeakState = onStateChange || null;
     const controller = new AbortController();
     this.ttsAbort = controller;
+    const ttsTimer = window.setTimeout(() => controller.abort(), 11_000);
 
     try {
       const resp = await fetch('/api/tts', {
@@ -277,6 +278,7 @@ class SoundEngine {
         body: JSON.stringify({ text, lang, mood }),
         signal: controller.signal,
       });
+      window.clearTimeout(ttsTimer);
 
       if (!resp.ok) throw new Error(`TTS HTTP ${resp.status}`);
       const blob = await resp.blob();
