@@ -1,6 +1,7 @@
 /**
- * Ultra-subtle Web Audio API micro-SFX & ambient Lo-Fi vinyl synthesizer.
- * Zero external audio files, zero 404s, opt-in by default (never creates AudioContext until user toggles ON).
+ * Ultra-subtle Web Audio API micro-SFX & Expressive Anime Mascot Audio Engine.
+ * Uses a single gesture-unlocked HTMLAudioElement so async /api/tts MP3 playback
+ * NEVER gets blocked by Chrome/Safari/iOS autoplay policies.
  */
 
 const LANG_VOICE_CLIPS: Record<string, string> = {
@@ -11,11 +12,15 @@ const LANG_VOICE_CLIPS: Record<string, string> = {
 };
 
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
-  zh: { text: '你好呀', locale: 'zh-CN', prefix: 'zh' },
-  en: { text: 'Hello', locale: 'en-US', prefix: 'en' },
-  ja: { text: 'こんにちは', locale: 'ja-JP', prefix: 'ja' },
-  fr: { text: 'Bonjour', locale: 'fr-FR', prefix: 'fr' },
+  zh: { text: '呐，你好呀！', locale: 'zh-CN', prefix: 'zh' },
+  en: { text: 'Hey there! Hello!', locale: 'en-US', prefix: 'en' },
+  ja: { text: 'やっほー！こんにちは！', locale: 'ja-JP', prefix: 'ja' },
+  fr: { text: 'Coucou ! Bonjour !', locale: 'fr-FR', prefix: 'fr' },
 };
+
+// Tiny 44-byte silent WAV data URI used synchronously inside user click to permanently unlock HTMLAudioElement
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -23,19 +28,50 @@ class SoundEngine {
   private vinylTimer: number | null = null;
   private vinylPlaying = false;
   private vinylStep = 0;
-  private voiceCache = new Map<string, HTMLAudioElement>();
-  private activeVoice: HTMLAudioElement | null = null;
+
+  // Single reusable audio element unlocked on first user tap
+  private sharedAudio: HTMLAudioElement | null = null;
+  private unlocked = false;
   private ttsAbort: AbortController | null = null;
   private activeObjectUrl: string | null = null;
   private onSpeakState: ((speaking: boolean) => void) | null = null;
 
-  constructor() {
-    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      for (const [lang, src] of Object.entries(LANG_VOICE_CLIPS)) {
-        const audio = new Audio(src);
-        audio.preload = 'auto';
-        this.voiceCache.set(lang, audio);
+  private getPlayer(): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (!this.sharedAudio) {
+      this.sharedAudio = new Audio();
+      this.sharedAudio.preload = 'auto';
+    }
+    return this.sharedAudio;
+  }
+
+  /**
+   * Call SYNCHRONOUSLY inside any user click/tap handler before async /api/agent + /api/tts calls.
+   * Permanently unlocks HTMLAudioElement playback against Chrome/Safari/iOS autoplay restrictions.
+   */
+  public unlockAudio() {
+    if (this.unlocked) return;
+    const player = this.getPlayer();
+    if (!player) return;
+    try {
+      player.muted = true;
+      player.src = SILENT_WAV;
+      const p = player.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          player.pause();
+          player.currentTime = 0;
+          player.muted = false;
+          this.unlocked = true;
+        }).catch(() => {
+          player.muted = false;
+        });
+      } else {
+        player.muted = false;
+        this.unlocked = true;
       }
+    } catch {
+      player.muted = false;
     }
   }
 
@@ -61,13 +97,13 @@ class SoundEngine {
   public setEnabled(on: boolean) {
     this.enabled = on;
     if (on) {
+      this.unlockAudio();
       this.confirmOn();
     } else {
       this.stopVinyl();
     }
   }
 
-  /** Crisp ascending harmonic chime when user enables sound */
   public confirmOn() {
     if (!this.enabled) return;
     try {
@@ -88,11 +124,10 @@ class SoundEngine {
         osc.stop(now + i * 0.042 + 0.15);
       });
     } catch {
-      // Ignore unavailable audio hardware
+      // ignore
     }
   }
 
-  /** Minimal crisp UI click for tabs, toggles, and globe switcher */
   public tick(freq = 640, duration = 0.032) {
     if (!this.enabled) return;
     try {
@@ -111,11 +146,10 @@ class SoundEngine {
       osc.start(now);
       osc.stop(now + duration + 0.01);
     } catch {
-      // Ignore unavailable audio hardware
+      // ignore
     }
   }
 
-  /** Creamy tactile mechanical switch "thock" for PersistentMiniKeyboard */
   public keyThock(pitchJitter = 0) {
     if (!this.enabled) return;
     try {
@@ -124,7 +158,6 @@ class SoundEngine {
       const now = ctx.currentTime;
       const base = 185 + pitchJitter * 24;
 
-      // Low resonant keycap body thock
       const body = ctx.createOscillator();
       const bodyGain = ctx.createGain();
       body.type = 'triangle';
@@ -137,7 +170,6 @@ class SoundEngine {
       body.start(now);
       body.stop(now + 0.046);
 
-      // Subtle crisp switch top-click transient
       const click = ctx.createOscillator();
       const clickGain = ctx.createGain();
       click.type = 'sine';
@@ -150,11 +182,10 @@ class SoundEngine {
       click.start(now);
       click.stop(now + 0.018);
     } catch {
-      // Ignore unavailable audio hardware
+      // ignore
     }
   }
 
-  /** Airy harmonic shimmer when morphing the 3D point cloud */
   public morphChime() {
     if (!this.enabled) return;
     try {
@@ -174,40 +205,36 @@ class SoundEngine {
         osc.stop(now + idx * 0.036 + 0.18);
       });
     } catch {
-      // Ignore unavailable audio hardware
+      // ignore
     }
   }
 
-  /** Musical pop for 2048 slide / merge */
   public tileMerge(gained: number) {
     if (!this.enabled) return;
     const freq =
-      gained > 0
-        ? Math.min(880, 320 + Math.log2(Math.max(2, gained)) * 58)
-        : 240;
+      gained > 0 ? Math.min(880, 320 + Math.log2(Math.max(2, gained)) * 58) : 240;
     this.tick(freq, gained > 0 ? 0.055 : 0.024);
   }
 
-  /** Crisp retro-minimal bounce ping for Neural Pong */
   public pongHit(isWall = false) {
     if (!this.enabled) return;
     this.tick(isWall ? 340 : 540, isWall ? 0.025 : 0.042);
   }
 
-  /** Stop any currently playing voice greeting or AI spoken reply immediately (barge-in friendly) */
   public stopSpeaking() {
     if (this.ttsAbort) {
       this.ttsAbort.abort();
       this.ttsAbort = null;
     }
-    if (this.activeVoice) {
+    if (this.sharedAudio) {
       try {
-        this.activeVoice.pause();
-        this.activeVoice.currentTime = 0;
+        this.sharedAudio.onended = null;
+        this.sharedAudio.onerror = null;
+        this.sharedAudio.pause();
+        this.sharedAudio.currentTime = 0;
       } catch {
         // ignore
       }
-      this.activeVoice = null;
     }
     if (this.activeObjectUrl) {
       URL.revokeObjectURL(this.activeObjectUrl);
@@ -227,7 +254,7 @@ class SoundEngine {
     }
   }
 
-  /** Speak any AI reply naturally via /api/tts (expressive anime mascot voice + dynamic mood prosody) */
+  /** Speak any AI reply naturally via /api/tts using the gesture-unlocked sharedAudio player */
   public async speakText(
     rawText: string,
     lang: string,
@@ -255,14 +282,13 @@ class SoundEngine {
       const blob = await resp.blob();
       if (controller.signal.aborted) return;
 
+      const player = this.getPlayer();
+      if (!player) throw new Error('Audio unavailable');
+
       const url = URL.createObjectURL(blob);
       this.activeObjectUrl = url;
-      const audio = new Audio(url);
-      audio.volume = 0.96;
-      this.activeVoice = audio;
 
       const finish = () => {
-        if (this.activeVoice === audio) this.activeVoice = null;
         if (this.activeObjectUrl === url) {
           URL.revokeObjectURL(url);
           this.activeObjectUrl = null;
@@ -274,48 +300,44 @@ class SoundEngine {
         }
       };
 
-      audio.onended = finish;
-      audio.onerror = finish;
+      player.muted = false;
+      player.volume = 1.0;
+      player.src = url;
+      player.onended = finish;
+      player.onerror = finish;
       onStateChange?.(true);
-      await audio.play();
+      await player.play();
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       this.speakFallbackTts(lang, text);
     }
   }
 
-  /** Cute female neural MP3 greeting ("你好呀" / "Hello" / "こんにちは" / "Bonjour") via native HTML5 Audio */
+  /** Play pre-generated anime mascot greeting MP3 synchronously on globe language click */
   public speakGreeting(lang: string) {
     if (typeof window === 'undefined') return;
     const key = LANG_VOICE_CLIPS[lang] ? lang : 'en';
+    const player = this.getPlayer();
+    if (!player) {
+      this.speakFallbackTts(key);
+      return;
+    }
 
     try {
       this.stopSpeaking();
-
-      let audio = this.voiceCache.get(key);
-      if (!audio && typeof Audio !== 'undefined') {
-        audio = new Audio(LANG_VOICE_CLIPS[key]);
-        audio.preload = 'auto';
-        this.voiceCache.set(key, audio);
-      }
-
-      if (audio) {
-        audio.currentTime = 0;
-        audio.volume = 0.95;
-        this.activeVoice = audio;
-        const p = audio.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => {
-            this.speakFallbackTts(key);
-          });
-        }
-        return;
+      player.muted = false;
+      player.volume = 1.0;
+      player.src = LANG_VOICE_CLIPS[key];
+      this.unlocked = true;
+      const p = player.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.speakFallbackTts(key);
+        });
       }
     } catch {
-      // fall through to browser speech synthesis fallback
+      this.speakFallbackTts(key);
     }
-
-    this.speakFallbackTts(key);
   }
 
   private speakFallbackTts(lang: string, overrideText?: string) {
@@ -332,9 +354,9 @@ class SoundEngine {
       const synth = window.speechSynthesis;
       const utter = new SpeechSynthesisUtterance(overrideText || entry.text);
       utter.lang = entry.locale;
-      utter.rate = 1.0;
-      utter.pitch = 1.05;
-      utter.volume = 0.95;
+      utter.rate = 1.04;
+      utter.pitch = 1.15;
+      utter.volume = 1.0;
       utter.onstart = () => this.onSpeakState?.(true);
       utter.onend = () => {
         if (this.onSpeakState) {
@@ -397,7 +419,7 @@ class SoundEngine {
           osc.stop(now + 1.6);
         });
       } catch {
-        // Ignore audio scheduling error
+        // ignore
       }
     };
 

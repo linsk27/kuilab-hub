@@ -4,6 +4,8 @@ import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode } from '../types/kui';
 import { sfx } from '../utils/sfx';
 
+export type VoiceErrorKind = 'none' | 'network' | 'denied' | 'unsupported' | 'no-speech';
+
 interface SpeechRecognitionEventLike {
   resultIndex: number;
   results: {
@@ -41,7 +43,7 @@ const LOCALE_MAP: Record<LangCode, string> = {
 };
 
 const SILENCE_COMMIT_MS = 1400; // Auto-submit after 1.4s of silence
-const IDLE_NO_SPEECH_MS = 6500; // Auto-stop if user says nothing
+const IDLE_NO_SPEECH_MS = 6500;
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === 'undefined') return null;
@@ -59,6 +61,7 @@ export function useVoiceAssistant(
 ) {
   const [supported] = useState<boolean>(() => Boolean(getSpeechRecognitionCtor()));
   const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<VoiceErrorKind>('none');
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
@@ -80,6 +83,8 @@ export function useVoiceAssistant(
     }
   }, []);
 
+  const clearError = useCallback(() => setVoiceError('none'), []);
+
   const commitAndStop = useCallback(() => {
     clearTimers();
     const pending = latestTextRef.current.trim();
@@ -100,21 +105,24 @@ export function useVoiceAssistant(
   }, [clearTimers]);
 
   const stopListening = useCallback(() => {
-    // Manual tap to stop: immediately trigger AI reply if anything was spoken
     commitAndStop();
   }, [commitAndStop]);
 
   const startListening = useCallback(() => {
+    // Synchronously unlock shared HTMLAudioElement inside user tap gesture!
+    sfx.unlockAudio();
+    sfx.stopSpeaking();
+    sfx.tick(840, 0.032);
+    setVoiceError('none');
+
     const t = TRANSLATIONS[lang].voice;
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
+      setVoiceError('unsupported');
       emitIslandPulse(t.micUnsupported, 'VOICE');
       return;
     }
 
-    // Instant barge-in: stop KUI speaking when user taps the orb
-    sfx.stopSpeaking();
-    sfx.tick(840, 0.032);
     clearTimers();
 
     try {
@@ -129,7 +137,7 @@ export function useVoiceAssistant(
 
     const rec = new Ctor();
     rec.lang = LOCALE_MAP[lang] || 'zh-CN';
-    rec.continuous = true;
+    rec.continuous = false;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
@@ -138,6 +146,7 @@ export function useVoiceAssistant(
       emitIslandPulse(t.micListening, 'VOICE');
       idleTimerRef.current = window.setTimeout(() => {
         if (!latestTextRef.current.trim()) {
+          setVoiceError('no-speech');
           commitAndStop();
         }
       }, IDLE_NO_SPEECH_MS);
@@ -150,16 +159,19 @@ export function useVoiceAssistant(
       }
 
       let combined = '';
+      let hasFinal = false;
       for (let i = 0; i < e.results.length; i++) {
         combined += e.results[i][0]?.transcript || '';
+        if (e.results[i].isFinal) hasFinal = true;
       }
       const clean = combined.trim();
       latestTextRef.current = clean;
       onInterimRef.current?.(clean);
 
-      // Reset silence timer on every spoken update — 1.4s after user stops talking, auto-trigger AI!
       if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
-      if (clean) {
+      if (hasFinal && clean && !submittedRef.current) {
+        commitAndStop();
+      } else if (clean) {
         silenceTimerRef.current = window.setTimeout(() => {
           commitAndStop();
         }, SILENCE_COMMIT_MS);
@@ -170,7 +182,13 @@ export function useVoiceAssistant(
       clearTimers();
       setListening(false);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        setVoiceError('denied');
         emitIslandPulse(t.micDenied, 'VOICE');
+      } else if (e.error === 'network') {
+        setVoiceError('network');
+        emitIslandPulse('VOICE STT · NETWORK', 'VOICE');
+      } else if (e.error === 'no-speech') {
+        setVoiceError('no-speech');
       }
     };
 
@@ -191,6 +209,7 @@ export function useVoiceAssistant(
       rec.start();
     } catch {
       setListening(false);
+      setVoiceError('unsupported');
     }
   }, [lang, clearTimers, commitAndStop]);
 
@@ -213,6 +232,8 @@ export function useVoiceAssistant(
   return {
     supported,
     listening,
+    voiceError,
+    clearError,
     startListening,
     stopListening,
     toggleListening,

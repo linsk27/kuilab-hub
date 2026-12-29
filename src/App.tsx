@@ -169,6 +169,7 @@ export default function App() {
 
   const handleSpeakTurn = useCallback(
     (turnId: string, text: string, mood: VoiceMood = 'cheerful') => {
+      sfx.unlockAudio();
       setVoiceMood(mood);
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       sfx.speakText(text, lang, mood, (isSpk) => {
@@ -208,7 +209,7 @@ export default function App() {
     handleTurnComplete
   );
 
-  const { listening, toggleListening } = useVoiceAssistant(
+  const { listening, voiceError, clearError, toggleListening } = useVoiceAssistant(
     lang,
     (spokenText) => {
       setInterimText('');
@@ -224,6 +225,22 @@ export default function App() {
     (partial) => {
       setInterimText(partial);
     }
+  );
+
+  const handleVoiceTextSubmit = useCallback(
+    (text: string) => {
+      sfx.unlockAudio();
+      clearError();
+      setVoiceBubbleText('');
+      setShowMeGuide(false);
+      try {
+        window.sessionStorage.setItem('kui-me-guided', '1');
+      } catch {
+        // ignore
+      }
+      ask(text, { voiceMode: true });
+    },
+    [ask, clearError]
   );
 
   const effectiveCoreState: CoreState = listening
@@ -722,10 +739,15 @@ export default function App() {
         mood={voiceMood}
         interimText={interimText}
         voiceBubbleText={voiceBubbleText}
+        voiceError={voiceError}
         inChat={inChat}
         onToggleMic={toggleListening}
         onStopSpeaking={handleStopSpeaking}
-        onDismissBubble={() => setVoiceBubbleText('')}
+        onDismissBubble={() => {
+          clearError();
+          setVoiceBubbleText('');
+        }}
+        onVoiceTextSubmit={handleVoiceTextSubmit}
       />
 
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
