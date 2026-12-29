@@ -5,11 +5,16 @@
  */
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
+// Single unified bright virtual-idol (Miku-inspired crystal anime voice) across ALL 4 languages!
+const UNIFIED_VOICE = 'en-US-EmmaMultilingualNeural';
+const BASE_PITCH = 30;
+const BASE_RATE = 8;
+
 const VOICE_PROFILES = {
-  zh: { voice: 'zh-CN-XiaoyiNeural', basePitch: 22, baseRate: 6 },
-  en: { voice: 'en-US-AnaNeural', basePitch: 8, baseRate: 4 },
-  ja: { voice: 'ja-JP-NanamiNeural', basePitch: 25, baseRate: 6 },
-  fr: { voice: 'fr-FR-EloiseNeural', basePitch: 6, baseRate: 4 },
+  zh: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
+  en: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
+  ja: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
+  fr: { voice: UNIFIED_VOICE, basePitch: BASE_PITCH, baseRate: BASE_RATE },
 };
 
 const MOOD_OFFSETS = {
@@ -136,8 +141,8 @@ async function synthesizeExpressiveMp3(text, lang, mood) {
         pitch += mood === 'cozy' ? -2 : 2;
       }
 
-      pitch = Math.max(-10, Math.min(34, pitch));
-      rate = Math.max(-12, Math.min(18, rate));
+      pitch = Math.max(12, Math.min(42, pitch));
+      rate = Math.max(-8, Math.min(20, rate));
       return synthesizeClause(profile.voice, clause, pitch, rate);
     })
   );
