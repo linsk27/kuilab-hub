@@ -22,6 +22,12 @@ const SPRITE_SIZE = 32;
 const SPRITE_RADIUS_RATIO = 0.42;
 const DIAMETER_SCALE = 1 / SPRITE_RADIUS_RATIO; // Maps curR -> sprite draw width/height
 
+// Cache processed avatar luminance/edges/background per src so tab switches render on frame 1
+const AVATAR_CACHE = new Map<
+  string,
+  { norm: Float32Array; edgesArr: Float32Array; bgArr: Uint8Array }
+>();
+
 function createDotSprites(color: string): HTMLCanvasElement[] {
   const half = SPRITE_SIZE * 0.5;
   const r = SPRITE_SIZE * SPRITE_RADIUS_RATIO;
@@ -182,26 +188,45 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
       pointsRef.current = pts;
     };
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = src;
+    const cached = AVATAR_CACHE.get(src);
+    if (cached) {
+      buildPoints(cached.norm, cached.edgesArr, cached.bgArr);
+      return;
+    }
 
     let cancelled = false;
+    let processed = false;
+    const img = new Image();
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
 
-    img.onload = () => {
-      if (cancelled) return;
+    const handleLoaded = () => {
+      if (cancelled || processed || img.naturalWidth === 0) return;
+      processed = true;
       const off = document.createElement('canvas');
       off.width = gridSide;
       off.height = gridSide;
       const octx = off.getContext('2d');
-      if (!octx) return;
+      if (!octx) {
+        buildPoints(null, null, null);
+        return;
+      }
 
-      const minSide = Math.min(img.width, img.height);
-      const sx = (img.width - minSide) / 2;
-      const sy = (img.height - minSide) / 2;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const minSide = Math.min(w, h);
+      const sx = (w - minSide) / 2;
+      const sy = (h - minSide) / 2;
       octx.drawImage(img, sx, sy, minSide, minSide, 0, 0, gridSide, gridSide);
 
-      const data = octx.getImageData(0, 0, gridSide, gridSide).data;
+      let data: Uint8ClampedArray;
+      try {
+        data = octx.getImageData(0, 0, gridSide, gridSide).data;
+      } catch {
+        buildPoints(null, null, null);
+        return;
+      }
       const raw = new Float32Array(count);
       for (let i = 0; i < count; i++) {
         raw[i] =
@@ -261,12 +286,22 @@ const NeuralPointCloudInner: React.FC<NeuralPointCloudProps> = ({
         if (c < gridSide - 1) seed(r * gridSide + (c + 1));
       }
 
+      AVATAR_CACHE.set(src, { norm, edgesArr, bgArr });
       buildPoints(norm, edgesArr, bgArr);
     };
 
+    // Bind handlers BEFORE setting src so cached images never miss onload
+    img.onload = handleLoaded;
     img.onerror = () => {
-      if (!cancelled) buildPoints(null, null, null);
+      if (!cancelled && !processed) {
+        processed = true;
+        buildPoints(null, null, null);
+      }
     };
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      handleLoaded();
+    }
 
     return () => {
       cancelled = true;
