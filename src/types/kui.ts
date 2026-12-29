@@ -1,0 +1,73 @@
+export type ThemeMode = 'dark' | 'light';
+
+export type LangCode = 'zh' | 'en' | 'ja' | 'fr';
+
+export type CoreState = 'idle' | 'thinking' | 'streaming';
+
+export type PageRoute = 'home' | 'sites' | 'projects' | 'writing' | 'lab' | 'about';
+
+export type CloudForm = 'avatar' | 'sphere' | 'torus' | 'tensor';
+
+export type GenerativeComponentType =
+  | 'LiveSiteEmbed'
+  | 'ProjectGrid'
+  | 'ArticleList'
+  | 'SkillsList'
+  | 'GithubTelemetry'
+  | 'VinylWidget'
+  | 'BookshelfWidget'
+  | 'ResumeCard'
+  | 'ContactStrip';
+
+export interface LiveSite {
+  id: string;
+  name: string;
+  subtitle: string;
+  url: string;
+  embedUrl?: string;
+  host: string;
+  tag: string;
+  embeddable: boolean;
+}
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  category: string;
+  summary: string;
+  stack: string[];
+  url: string;
+  embedUrl: string;
+}
+
+export interface ArticleItem {
+  id: string;
+  date: string;
+  category: string;
+  title: string;
+  url: string;
+}
+
+export interface AgentAction {
+  type: 'set_theme';
+  value: ThemeMode;
+}
+
+export interface RouteGuide {
+  label: string;
+  route: PageRoute;
+}
+
+export interface ChatTurn {
+  id: string;
+  prompt: string;
+  toolName?: string;
+  toolStatus?: 'running' | 'done';
+  toolMs?: number;
+  tokens: string[];
+  component: GenerativeComponentType | null;
+  payload: Record<string, unknown> | null;
+  routeGuides?: RouteGuide[];
+  followUps?: string[];
+  isStreaming: boolean;
+}

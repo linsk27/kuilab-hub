@@ -1,0 +1,654 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowUp,
+  ArrowUpRight,
+  Briefcase,
+  Command,
+  Globe,
+  Grid2x2,
+  LayoutGrid,
+  Moon,
+  Sparkles,
+  Sun,
+  Terminal,
+  User,
+  X,
+} from 'lucide-react';
+import { AmbientBackground, type AmbientMode } from './components/AmbientBackground';
+import { ChatWorkspace } from './components/ChatWorkspace';
+import { CommandPalette } from './components/CommandPalette';
+import { CustomContextMenu } from './components/CustomContextMenu';
+import { FloatingDock } from './components/FloatingDock';
+import { NeuralPointCloud } from './components/NeuralPointCloud';
+import { PersistentMiniGlobe } from './components/PersistentMiniGlobe';
+import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
+import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
+import { ParticleButton } from './components/ui/ParticleButton';
+import {
+  AboutPage,
+  LabPage,
+  SitesPage,
+  WorkPage,
+} from './components/Pages';
+import { ScrambleText } from './components/ScrambleText';
+import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
+import { TRANSLATIONS } from './i18n/translations';
+import { useKuiAgent } from './hooks/useKuiAgent';
+import type { AgentAction, ArticleItem, LangCode, PageRoute, ThemeMode } from './types/kui';
+
+function isValidLang(v: string | null): v is LangCode {
+  return v === 'zh' || v === 'en' || v === 'ja' || v === 'fr';
+}
+
+const ZH_CC = new Set(['CN', 'HK', 'MO', 'TW']);
+const JA_CC = new Set(['JP']);
+const FR_CC = new Set([
+  'FR', 'BE', 'MC', 'LU', 'SN', 'CI', 'MA', 'TN', 'DZ',
+  'BF', 'ML', 'NE', 'TD', 'GA', 'CG', 'CD', 'CM', 'MG',
+]);
+
+function mapCountryToLang(countryCode: string): LangCode {
+  const cc = countryCode.trim().toUpperCase();
+  if (ZH_CC.has(cc)) return 'zh';
+  if (JA_CC.has(cc)) return 'ja';
+  if (FR_CC.has(cc)) return 'fr';
+  if (cc === 'CH' || cc === 'CA') {
+    const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
+    return nav.startsWith('fr') ? 'fr' : 'en';
+  }
+  return 'en';
+}
+
+function readHashRoute(): PageRoute {
+  const hash = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  if (
+    hash === 'sites' ||
+    hash === 'projects' ||
+    hash === 'writing' ||
+    hash === 'lab' ||
+    hash === 'about'
+  ) {
+    return hash;
+  }
+  return 'home';
+}
+
+export default function App() {
+  const [route, setRoute] = useState<PageRoute>(() =>
+    typeof window !== 'undefined' ? readHashRoute() : 'home'
+  );
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    const saved = window.localStorage.getItem('kui-theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+  const [lang, setLang] = useState<LangCode>(() => {
+    if (typeof window === 'undefined') return 'zh';
+    const manual = window.localStorage.getItem('kui-lang-manual');
+    if (isValidLang(manual)) return manual;
+    const auto = window.localStorage.getItem('kui-lang-auto');
+    if (isValidLang(auto)) return auto;
+    return 'zh';
+  });
+  const detectedCountryRef = useRef<string>(
+    typeof window !== 'undefined'
+      ? window.localStorage.getItem('kui-lang-geo-country') || ''
+      : ''
+  );
+  const t = TRANSLATIONS[lang];
+  const [ambientMode, setAmbientMode] = useState<AmbientMode>('grid');
+  const [showMeGuide, setShowMeGuide] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.sessionStorage.getItem('kui-me-guided') !== '1';
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMode, setPaletteMode] = useState<'quick' | 'shell'>('quick');
+  const [input, setInput] = useState('');
+  const [articles, setArticles] = useState<ArticleItem[]>(FALLBACK_ARTICLES);
+  const [previewModal, setPreviewModal] = useState<{ title: string; url: string } | null>(
+    null
+  );
+  const spotRef = useRef<HTMLDivElement | null>(null);
+
+  const handleAgentAction = useCallback((action: AgentAction) => {
+    if (action.type === 'set_theme') {
+      setTheme(action.value);
+    }
+  }, []);
+
+  const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    window.localStorage.setItem('kui-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  // Auto-detect visitor IP / VPN country on load and adapt default language
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let country = '';
+      let detectedLang: LangCode | null = null;
+
+      try {
+        const res = await fetch('/api/geo', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data?.country === 'string' && data.country) {
+            country = data.country.toUpperCase();
+          }
+          if (isValidLang(data?.lang)) detectedLang = data.lang;
+        }
+      } catch {
+        // ignore and fall back to browser-side lookup
+      }
+
+      // Fallback to direct browser IP lookup only when server geo lookup returned no country
+      if (!country) {
+        try {
+          const ctrl = new AbortController();
+          const timer = window.setTimeout(() => ctrl.abort(), 2200);
+          const r = await fetch('https://api.country.is/', {
+            cache: 'no-store',
+            signal: ctrl.signal,
+          });
+          window.clearTimeout(timer);
+          if (r.ok) {
+            const d = await r.json();
+            if (typeof d?.country === 'string' && /^[A-Z]{2}$/i.test(d.country)) {
+              country = d.country.toUpperCase();
+              detectedLang = mapCountryToLang(country);
+            }
+          }
+        } catch {
+          // keep server-detected result if browser-side lookup is blocked
+        }
+      }
+
+      if (cancelled || !detectedLang) return;
+      if (country) {
+        detectedCountryRef.current = country;
+        window.localStorage.setItem('kui-lang-geo-country', country);
+      }
+
+      const manualLang = window.localStorage.getItem('kui-lang-manual');
+      const manualCountry = window.localStorage.getItem('kui-lang-manual-country') || '';
+
+      // Respect user's manual override while on the same IP country;
+      // if visitor switched VPN to a new country (or never manually overrode), auto-adapt!
+      if (isValidLang(manualLang) && country && manualCountry === country) {
+        return;
+      }
+
+      if (manualCountry && country && manualCountry !== country) {
+        window.localStorage.removeItem('kui-lang-manual');
+        window.localStorage.removeItem('kui-lang-manual-country');
+      }
+
+      window.localStorage.setItem('kui-lang-auto', detectedLang);
+      setLang((prev) => {
+        if (prev !== detectedLang) {
+          emitIslandPulse(
+            TRANSLATIONS[detectedLang!].islandSwitched,
+            country ? `IP · ${country}` : 'GEO'
+          );
+        }
+        return detectedLang!;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleManualLangChange = useCallback((next: LangCode) => {
+    setLang(next);
+    try {
+      window.localStorage.setItem('kui-lang-manual', next);
+      if (detectedCountryRef.current) {
+        window.localStorage.setItem('kui-lang-manual-country', detectedCountryRef.current);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => setRoute(readHashRoute());
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    let spotRaf = 0;
+    let mx = -999;
+    let my = -999;
+    const onMove = (e: PointerEvent) => {
+      mx = e.clientX;
+      my = e.clientY;
+      if (!spotRaf) {
+        spotRaf = window.requestAnimationFrame(() => {
+          spotRaf = 0;
+          if (spotRef.current) {
+            spotRef.current.style.transform = `translate3d(${mx - 240}px, ${my - 240}px, 0)`;
+          }
+        });
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointermove', onMove);
+      if (spotRaf) window.cancelAnimationFrame(spotRaf);
+    };
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/gblog')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.articles?.length) setArticles(data.articles);
+      })
+      .catch(() => {});
+  }, []);
+
+  const navigate = useCallback((next: PageRoute) => {
+    setRoute(next);
+    window.location.hash = next === 'home' ? '#/' : `#/${next}`;
+  }, []);
+
+  const handleOpenPalette = useCallback(() => {
+    setPaletteMode('quick');
+    setPaletteOpen(true);
+  }, []);
+  const handleOpenShell = useCallback(() => {
+    setPaletteMode('shell');
+    setPaletteOpen(true);
+  }, []);
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      emitIslandPulse(
+        next === 'dark' ? t.header.themeDarkToast : t.header.themeLightToast,
+        'THEME'
+      );
+      return next;
+    });
+  }, [t.header.themeDarkToast, t.header.themeLightToast]);
+  const handleCycleAmbient = useCallback(() => {
+    setAmbientMode((m) => {
+      const next = m === 'grid' ? 'life' : m === 'life' ? 'dots' : 'grid';
+      emitIslandPulse(`${t.header.bgToastPrefix} · ${next.toUpperCase()}`, 'BG');
+      return next;
+    });
+  }, [t.header.bgToastPrefix]);
+
+  const dismissMeGuide = useCallback(() => {
+    setShowMeGuide(false);
+    try {
+      window.sessionStorage.setItem('kui-me-guided', '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleHeroSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim()) return;
+    dismissMeGuide();
+    const q = input.trim();
+    setInput('');
+    ask(q);
+  };
+
+  const handleAskFromAnywhere = (prompt: string) => {
+    navigate('home');
+    ask(prompt);
+  };
+
+  const inChat = route === 'home' && turns.length > 0;
+
+  return (
+    <div
+      className={`relative min-h-screen text-[var(--text)] ${
+        ambientMode === 'dots' ? 'bg-dot-matrix' : 'bg-[var(--bg)]'
+      }`}
+    >
+      {/* Living Site-Wide Interactive Background (auto-paused on Play/Sites to preserve frame budget) */}
+      <AmbientBackground
+        mode={ambientMode}
+        theme={theme}
+        paused={route === 'lab' || route === 'sites'}
+      />
+
+      {/* Clean Subtle Cursor Spotlight (no heavy backdrop-blur collision) */}
+      <div
+        ref={spotRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 z-0 h-[480px] w-[480px] rounded-full"
+        style={{
+          transform: 'translate3d(-999px, -999px, 0)',
+          background:
+            theme === 'dark'
+              ? 'radial-gradient(circle, rgba(255,255,255,0.04) 0%, transparent 70%)'
+              : 'radial-gradient(circle, rgba(0,0,0,0.028) 0%, transparent 70%)',
+        }}
+      />
+
+      {/* Minimal Top Brand + Center Dynamic Island + Compact Utilities */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
+        <div className="mx-auto grid h-12 max-w-6xl grid-cols-3 items-center px-5 sm:px-8">
+          <div className="flex justify-start">
+            <button
+              type="button"
+              onClick={() => {
+                resetChat();
+                navigate('home');
+              }}
+              className="font-mono-ui cursor-pointer text-xs font-medium tracking-[0.22em] text-[var(--text)]"
+            >
+              KUI LAB
+            </button>
+          </div>
+
+          <div className="flex justify-center">
+            <DynamicIsland
+              coreState={coreState}
+              theme={theme}
+              lang={lang}
+              ambientMode={ambientMode}
+              onCycleAmbient={handleCycleAmbient}
+              onToggleTheme={handleToggleTheme}
+              onOpenShell={handleOpenShell}
+              onNavigate={navigate}
+            />
+          </div>
+
+          <div className="font-mono-ui flex items-center justify-end gap-2 text-[11px] text-[var(--text-3)]">
+            <button
+              type="button"
+              onClick={handleCycleAmbient}
+              title={t.header.bgTitle}
+              className="hidden h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] px-2 text-[10.5px] uppercase text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:inline-flex"
+            >
+              {ambientMode === 'grid' ? (
+                <LayoutGrid className="h-3 w-3" />
+              ) : ambientMode === 'life' ? (
+                <Grid2x2 className="h-3 w-3" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              <span>{ambientMode}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenPalette}
+              title={t.header.cmdTitle}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] px-2 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+            >
+              <Command className="h-3 w-3" />
+              <span>K</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              title={theme === 'dark' ? t.header.toLightTitle : t.header.toDarkTitle}
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+            >
+              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Multi-Page Stage */}
+      <main className="relative">
+        <AnimatePresence mode="wait">
+          {route === 'home' && !inChat && (
+            <motion.section
+              key="home-hero"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.24 }}
+              className="mx-auto flex min-h-[calc(100vh-112px)] max-w-5xl flex-col-reverse items-center justify-center gap-10 px-5 pb-16 pt-8 sm:px-8 lg:flex-row lg:justify-between"
+            >
+              {/* Left: Editorial Wordmark + Sculpted Command Bar + 3 Minimal Inline Pills */}
+              <div className="w-full max-w-[460px]">
+                <div className="font-mono-ui flex items-center gap-2.5 text-[11px] tracking-[0.18em] text-[var(--text-3)]">
+                  <span>{PROFILE.handle}</span>
+                  <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
+                  <span>{t.heroRole}</span>
+                </div>
+
+                <h1 className="mt-3.5 text-5xl font-bold tracking-[-0.04em] text-[var(--text)] sm:text-[68px] sm:leading-[1.02]">
+                  <ScrambleText text="KUI LAB" />
+                </h1>
+
+                {/* Sculpted Architectural Command Bar */}
+                <form
+                  onSubmit={handleHeroSubmit}
+                  className="group relative mt-8 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md"
+                >
+                  <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
+                  <input
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder={t.askPlaceholder}
+                    className="w-full bg-transparent py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none"
+                  />
+                  <ParticleButton
+                    type="submit"
+                    disabled={!input.trim()}
+                    className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--invert-bg)] text-[var(--invert-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-25"
+                    aria-label="Send prompt"
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </ParticleButton>
+                </form>
+
+                {/* 3 Whisper-Clean Inline Pills */}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {[
+                    { key: 'me', label: t.meLabel, sub: t.meSub, prompt: t.mePrompt, icon: User },
+                    { key: 'projects', label: t.projectsLabel, sub: '', prompt: t.projectsPrompt, icon: Briefcase },
+                    { key: 'sites', label: t.sitesLabel, sub: '', prompt: t.sitesPrompt, icon: Globe },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const isMe = item.key === 'me';
+                    const highlightMe = isMe && showMeGuide;
+                    return (
+                      <div key={item.key} className="relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dismissMeGuide();
+                            ask(item.prompt);
+                          }}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                            highlightMe
+                              ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] shadow-sm'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{item.label}</span>
+                          {item.sub && (
+                            <span className="font-mono-ui text-[10px] opacity-70">
+                              · {item.sub}
+                            </span>
+                          )}
+                          {highlightMe && (
+                            <span className="relative ml-0.5 flex h-1.5 w-1.5">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--invert-text)] opacity-75" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--invert-text)]" />
+                            </span>
+                          )}
+                        </button>
+
+                        {highlightMe && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: [0, 3, 0] }}
+                            transition={{
+                              opacity: { duration: 0.3, delay: 0.2 },
+                              y: { duration: 1.9, repeat: Infinity, ease: 'easeInOut' },
+                            }}
+                            onClick={() => {
+                              dismissMeGuide();
+                              ask(item.prompt);
+                            }}
+                            className="font-mono-ui absolute left-1 top-full z-20 mt-2 flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--surface-solid)] px-2.5 py-0.5 text-[10px] text-[var(--text)] shadow-md"
+                          >
+                            <span>{t.meGuide}</span>
+                          </motion.div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}
+              <div className="shrink-0">
+                <NeuralPointCloud theme={theme} coreState={coreState} size={400} />
+              </div>
+            </motion.section>
+          )}
+
+          {inChat && (
+            <ChatWorkspace
+              turns={turns}
+              articles={articles}
+              lang={lang}
+              onAsk={ask}
+              onReset={resetChat}
+              onNavigate={navigate}
+              onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
+            />
+          )}
+
+          {route === 'sites' && <SitesPage lang={lang} />}
+          {(route === 'projects' || route === 'writing') && (
+            <WorkPage
+              initialTab={route === 'writing' ? 'writing' : 'projects'}
+              articles={articles}
+              lang={lang}
+              onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
+            />
+          )}
+          {route === 'lab' && <LabPage theme={theme} lang={lang} />}
+          {route === 'about' && (
+            <AboutPage
+              lang={lang}
+              onAskResume={() => {
+                dismissMeGuide();
+                handleAskFromAnywhere(t.mePrompt);
+              }}
+              onNavigate={navigate}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
+      <PersistentMiniKeyboard lang={lang} />
+
+      {/* Persistent Bottom-Right 3D Globe Language & Timezone Switcher */}
+      <PersistentMiniGlobe theme={theme} lang={lang} onChangeLang={handleManualLangChange} />
+
+      {/* Signature Floating Bottom Glassmorphic Dock */}
+      <FloatingDock route={route} lang={lang} onNavigate={navigate} />
+
+      {/* Global Custom Monochrome Right-Click Context Menu */}
+      <CustomContextMenu
+        theme={theme}
+        lang={lang}
+        ambientMode={ambientMode}
+        onAskMe={() => {
+          dismissMeGuide();
+          handleAskFromAnywhere(t.mePrompt);
+        }}
+        onOpenShell={handleOpenShell}
+        onCycleAmbient={handleCycleAmbient}
+        onToggleTheme={handleToggleTheme}
+        onNavigate={navigate}
+      />
+
+      {/* Global ⌘K Command Palette + Embedded UNIX Shell */}
+      <CommandPalette
+        open={paletteOpen}
+        initialMode={paletteMode}
+        lang={lang}
+        onClose={() => setPaletteOpen(false)}
+        onAsk={handleAskFromAnywhere}
+        onNavigate={navigate}
+        onToggleTheme={handleToggleTheme}
+        onCycleAmbient={handleCycleAmbient}
+      />
+
+      {/* Inline Preview Modal */}
+      <AnimatePresence>
+        {previewModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPreviewModal(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-solid)] px-4 py-2.5">
+                <span className="truncate text-sm font-medium text-[var(--text)]">
+                  {previewModal.title}
+                </span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={previewModal.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                  >
+                    {t.header.openOriginal}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewModal(null)}
+                    className="cursor-pointer rounded-lg p-1 text-[var(--text-2)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <iframe
+                src={previewModal.url}
+                title={previewModal.title}
+                className="flex-1 border-0 bg-[var(--bg)]"
+                allow="clipboard-write; fullscreen"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

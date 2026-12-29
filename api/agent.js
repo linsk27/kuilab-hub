@@ -1,0 +1,255 @@
+import { retrieveKnowledge } from '../shared/kb-retriever.js';
+import { buildGroundedSystemPrompt } from '../shared/persona.js';
+import { resolveSlotsAndRoute } from '../shared/slots.js';
+
+const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4';
+const DEFAULT_MODEL = 'glm-4-flash-250414';
+const DEFAULT_FALLBACKS = ['glm-4.5-flash', 'glm-4.7-flash'];
+
+// Lightweight in-memory per-IP rate limiter (25 requests / 60s)
+const ipHits = new Map();
+function isRateLimited(req) {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const ip =
+    (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') ||
+    req.socket?.remoteAddress ||
+    'local';
+  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return false;
+
+  const now = Date.now();
+  const list = (ipHits.get(ip) || []).filter((ts) => now - ts < 60_000);
+  if (list.length >= 25) {
+    ipHits.set(ip, list);
+    return true;
+  }
+  list.push(now);
+  ipHits.set(ip, list);
+  if (ipHits.size > 500) {
+    for (const [k, v] of ipHits) {
+      if (v.length === 0 || now - v[v.length - 1] > 60_000) ipHits.delete(k);
+    }
+  }
+  return false;
+}
+
+function sendSSE(res, event, data) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function wait(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+
+  const payload = {
+    model,
+    stream: true,
+    temperature: 0.25,
+    max_tokens: 380,
+    messages,
+  };
+
+  if (/^glm-(4\.[5-9]|5)/i.test(model)) {
+    payload.thinking = { type: 'disabled' };
+  }
+
+  try {
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify(payload),
+    });
+    clearTimeout(timer);
+    if (!resp.ok || !resp.body) return false;
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let gotAny = false;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const l of lines) {
+        const line = l.trim();
+        if (!line.startsWith('data:')) continue;
+        const raw = line.slice(5).trim();
+        if (raw === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(raw);
+          const delta = parsed?.choices?.[0]?.delta?.content;
+          if (delta) {
+            gotAny = true;
+            sendSSE(res, 'token', { delta });
+          }
+        } catch {
+          // ignore partial chunks
+        }
+      }
+    }
+    return gotAny;
+  } catch {
+    clearTimeout(timer);
+    return false;
+  }
+}
+
+async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lang, res) {
+  const apiKey = (process.env.ZHIPU_API_KEY || process.env.LLM_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const baseUrl = (process.env.LLM_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
+  const primary = (process.env.LLM_MODEL || DEFAULT_MODEL).trim();
+  const extraFallbacks = (process.env.LLM_FALLBACK_MODELS || DEFAULT_FALLBACKS.join(','))
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const candidates = Array.from(new Set([primary, ...extraFallbacks]));
+
+  const safeHistory = Array.isArray(history)
+    ? history
+        .filter(
+          (m) =>
+            m &&
+            (m.role === 'user' || m.role === 'assistant') &&
+            typeof m.content === 'string' &&
+            m.content.trim()
+        )
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 600) }))
+    : [];
+
+  const messages = [
+    { role: 'system', content: buildGroundedSystemPrompt(kbChunks, slotResult, kbStats, lang) },
+    ...safeHistory,
+    { role: 'user', content: prompt },
+  ];
+
+  for (const model of candidates) {
+    const ok = await callSingleModel({ baseUrl, apiKey, model, messages, res });
+    if (ok) return model;
+  }
+  return null;
+}
+
+export async function handleAgentRequest(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  if (req.method !== 'POST') {
+    res.statusCode = 405;
+    res.end();
+    return;
+  }
+  if (isRateLimited(req)) {
+    res.statusCode = 429;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: '请求过于频繁，请稍后再试。' }));
+    return;
+  }
+
+  let body = req.body;
+  if (!body || typeof body === 'string') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    } catch {
+      body = {};
+    }
+  }
+
+  const prompt = String(body?.prompt || '').trim().slice(0, 600);
+  const history = Array.isArray(body?.history) ? body.history : [];
+  const lang = ['zh', 'en', 'ja', 'fr'].includes(body?.lang) ? body.lang : 'zh';
+  if (!prompt) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'Empty prompt' }));
+    return;
+  }
+
+  const t0 = Date.now();
+  const slotResult = resolveSlotsAndRoute(prompt);
+  const hasKey = Boolean((process.env.ZHIPU_API_KEY || process.env.LLM_API_KEY || '').trim());
+  const modelTag = hasKey ? process.env.LLM_MODEL || DEFAULT_MODEL : 'local';
+
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+
+  sendSSE(res, 'tool', {
+    name: `${modelTag} · sync_kb & ${slotResult.tool}`,
+    status: 'running',
+  });
+
+  // Retrieve top-5 grounded chunks across Static KB + Live GBlog RSS + Live GitHub repos
+  const { chunks: kbChunks, stats: kbStats } = await retrieveKnowledge(prompt, 5);
+
+  const liveBadge =
+    kbStats.rssCount > 0 || kbStats.githubCount > 0
+      ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
+      : `kb(${kbChunks.length})`;
+
+  const usedModel = await streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lang, res);
+
+  if (usedModel) {
+    sendSSE(res, 'tool', {
+      name: `${usedModel} · ${liveBadge} · ${slotResult.tool}`,
+      status: 'done',
+      ms: Date.now() - t0,
+    });
+  } else {
+    await wait(160);
+    sendSSE(res, 'tool', {
+      name: `${liveBadge} · ${slotResult.tool}`,
+      status: 'done',
+      ms: Date.now() - t0,
+    });
+    const chars = Array.from(slotResult.text);
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      sendSSE(res, 'token', { delta: ch });
+      const delay = /[，。：、！？]/.test(ch) ? 60 : 20;
+      await wait(delay);
+    }
+  }
+
+  if (slotResult.action) {
+    sendSSE(res, 'action', slotResult.action);
+  }
+
+  if (slotResult.component) {
+    sendSSE(res, 'ui', {
+      component: slotResult.component,
+      payload: slotResult.payload,
+    });
+  }
+
+  // Emit smart slot metadata, suggested in-site route guides & follow-up prompt chips
+  sendSSE(res, 'guide', {
+    intent: slotResult.intent,
+    slots: slotResult.slots,
+    routeGuides: slotResult.routeGuides || [],
+    followUps: slotResult.followUps || [],
+    kbStats,
+  });
+
+  sendSSE(res, 'done', { ms: Date.now() - t0 });
+  res.end();
+}
+
+export default handleAgentRequest;

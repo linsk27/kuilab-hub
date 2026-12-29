@@ -1,0 +1,19 @@
+[Unit]
+Description=KuiLab AI-Native Personal Hub (kui-core)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/kuilab
+ExecStart=/usr/bin/env node /opt/kuilab/server.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

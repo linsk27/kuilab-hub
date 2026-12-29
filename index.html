@@ -1,188 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- 主题模块：浏览器/手机状态栏颜色跟着主题走，首帧前由下面的脚本写定 -->
-    <meta name="theme-color" content="#1A1715" />
-    <meta name="color-scheme" content="dark light" />
-    <meta name="description" content="一个安静的个人网站入口。" />
-    <script>
-      // 首帧前定主题：默认深色，用户手动切过就记住
-      (function () {
-        // 季节色：只影响 accent 一族，跟着日历自己走，不用人工换肤
-        var m = new Date().getMonth() + 1;
-        document.documentElement.dataset.season =
-          m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn';
-        try {
-          var t = localStorage.getItem('hub-theme');
-          if (t !== 'light' && t !== 'dark') t = 'dark';
-          document.documentElement.dataset.theme = t;
-          var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', t === 'light' ? '#F3EFE8' : '#1A1715');
-        } catch (e) {
-          document.documentElement.dataset.theme = 'dark';
-        }
-        // 入场动画只在首屏放一次：从子页面回来不该再把标题、卡片重放一遍
-        // boot：骨架正在顶着首屏，真实内容出现时不该再淡入（否则撤骨架那一下会闪空）
-        document.documentElement.classList.add('boot');
-        // 骨架画的是首页版面：/hub、/chat、直接进子页时不该出现
-        var isHome = location.pathname === '/' && (location.hash === '' || location.hash === '#' || location.hash === '#/');
-        if (!isHome) document.documentElement.classList.add('not-home');
-
-        // 首页左栏那块「今日完成」要等 React 才知道有几条，会出现一次高度跳动。
-        // 这里先按本地数据判断「有没有」，有就先占住 160px（块高 136 + 上边距 28），
-        // React 挂载后把占位换掉，高度不变。
-        try {
-          var role = localStorage.getItem('hub-role');
-          var items = JSON.parse(localStorage.getItem('hub-work-v1') || '[]');
-          var t = new Date();
-          var key = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
-          var hasDone = Array.isArray(items) && items.some(function (item) {
-            if (!item || !item.done || item.deleted || !item.doneAt) return false;
-            var d = new Date(item.doneAt);
-            if (isNaN(d.getTime())) return false;
-            var k = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-            return k === key;
-          });
-          if (role !== 'guest' && hasDone) document.documentElement.classList.add('has-done');
-        } catch (e) {}
-        document.documentElement.classList.add('enter');
-        setTimeout(function () {
-          document.documentElement.classList.remove('enter');
-        }, 2400);
-      })();
-    </script>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icon-180.png" />
-    <meta name="apple-mobile-web-app-title" content="Linda" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <!-- 首屏两张图：人像是 LCP，给它高优先级且先于脚本开始下载；小猫随后、低优先级 -->
-    <link rel="preload" as="image" href="/images/portrait-linda.webp" fetchpriority="high" />
-    <link rel="preload" as="image" href="/cat/cat-sprite.webp" fetchpriority="low" />
-    <!-- 首页数据提前拉：和脚本并行，React 挂载时通常已经在缓存里，页面不会先空后满 -->
-    <link rel="preload" href="/links.json" as="fetch" crossorigin="anonymous" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Linda · kuilab" />
-    <meta property="og:description" content="Linda：一个安静的个人网站入口，链接、待办、联络站与随身听。" />
-    <meta property="og:url" content="https://www.kuilab.cn/" />
-    <meta name="twitter:card" content="summary" />
-    <title>Linda · kuilab</title>
-    <style>
-      /* ------------------------------------------------------------
-         首屏骨架
-         ------------------------------------------------------------
-         React 要等 110KB 的 JS 下完、执行完才画第一帧，中间这段时间
-         页面上什么都没有（实测弱网 1.9s 全白）。这里先用纯 HTML 画出
-         纸、头像、名字和两张卡的轮廓，React 挂载后再撤掉。
-         尺寸按真实版面取值，误差在几像素内，撤掉时几乎看不出切换。
-         ------------------------------------------------------------ */
-      :root{
-        --boot-bg:#1A1715; --boot-paper:#272420; --boot-line:#3A342D; --boot-name:#EDE7DE;
-      }
-      html[data-theme="light"]{
-        --boot-bg:#F3EFE8; --boot-paper:#FDFAF3; --boot-line:#E8E1D6; --boot-name:#2A241E;
-      }
-      #boot{position:fixed; inset:0; z-index:9; background:var(--boot-bg); display:flex; justify-content:center; overflow:hidden; pointer-events:none}
-      html.not-home #boot{display:none}
-      /* 顶部那条状态栏（1440 实测 150,121 1140×26）也跟着画，撤骨架时才不会突然多一行 */
-      #boot .b-rail{
-        position:absolute; top:121px; left:50%; transform:translateX(-50%);
-        width:min(1140px, calc(100% - 48px));
-        display:flex; align-items:center; justify-content:space-between;
-      }
-      #boot .b-rail i{display:block; height:7px; border-radius:4px; background:var(--boot-line)}
-      #boot .b-rail .b-l{width:118px}
-      #boot .b-rail .b-c{display:flex; gap:22px}
-      #boot .b-rail .b-c i{width:30px}
-      #boot .b-rail .b-r{width:56px}
-      /* 尺寸全部照真实版面取值（1440 实测：纸 1140×595 @ top169，头像 152 居中于 264 列） */
-      #boot .b-paper{
-        margin-top:169px; width:min(1140px, calc(100% - 48px)); height:595px;
-        box-sizing:border-box; padding:52px 44px 40px;
-        display:grid; grid-template-columns:264px minmax(0,1fr); column-gap:44px;
-        background:var(--boot-paper); border-radius:12px;
-      }
-      #boot .b-left{
-        display:flex; flex-direction:column; align-items:center; padding-top:47px;
-      }
-      #boot .b-ring{
-        width:152px; height:152px; border-radius:50%; overflow:hidden;
-        background:var(--boot-line);
-      }
-      #boot .b-ring img{width:100%; height:100%; object-fit:cover; display:block}
-      #boot .b-name{
-        margin:30px 0 0; font-family:Georgia,"Songti SC",serif; font-weight:400;
-        font-size:62px; line-height:1.05; letter-spacing:-.02em; color:var(--boot-name);
-      }
-      #boot .b-tag{margin-top:18px; height:11px; width:170px; border-radius:4px; background:var(--boot-line)}
-      #boot .b-title{margin:0 0 56px; height:30px; width:190px; border-radius:5px; background:var(--boot-line)}
-      #boot .b-cards{display:grid; grid-template-columns:1fr 1fr; gap:20px}
-      #boot .b-card{height:236px; border-radius:20px; background:var(--boot-line); opacity:.5}
-      @media(max-width:1399px){
-        #boot .b-rail{top:129px; width:min(1080px, calc(100% - 48px))}
-        #boot .b-paper{margin-top:177px; width:min(1080px, calc(100% - 48px)); height:579px; padding:44px 44px 32px}
-      }
-      @media(max-width:1050px){
-        #boot .b-rail{top:88px; width:min(880px, calc(100% - 48px))}
-        #boot .b-rail .b-c{gap:14px}
-        #boot .b-rail .b-c i{width:22px}
-        #boot .b-paper{
-          margin-top:120px; width:min(880px, calc(100% - 48px)); height:677px;
-          padding:36px 32px 28px; grid-template-columns:210px minmax(0,1fr); column-gap:32px;
-        }
-        #boot .b-name{font-size:48px}
-      }
-      @media(max-width:767px){
-        #boot .b-rail{top:80px; width:calc(100% - 48px)}
-        #boot .b-rail .b-l{width:0}
-        #boot .b-rail .b-c{gap:16px}
-        #boot .b-rail .b-c i{width:20px}
-        #boot .b-rail .b-r{width:40px}
-        #boot .b-paper{
-          margin-top:125px; width:calc(100% - 48px); height:auto;
-          padding:30px 22px 26px; grid-template-columns:minmax(0,1fr); row-gap:40px;
-        }
-        #boot .b-left{padding-top:48px}
-        #boot .b-name{font-size:42px}
-        #boot .b-cards{grid-template-columns:1fr; gap:16px}
-        #boot .b-card{height:418px}
-      }
-      /* 样式表一到，预渲染的真内容就能顶上来，骨架让位；
-         JS 挂载完成也撤（双保险，main.jsx 打 data-boot） */
-      html[data-css="1"] #boot,
-      html[data-boot="done"] #boot{display:none}
-      /* /hub、/chat 也是这份 HTML：在解析到 body 末尾的清空脚本之前，
-         先把预渲染的首页内容藏起来，避免闪一下别人的首页 */
-      html.not-home #root{display:none}
-      html.not-home[data-boot="done"] #root{display:block}
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KUI LAB — 404_@林达</title>
+    <meta name="description" content="KUI LAB — 404_@林达（Linda）的 AI 个人空间与站群中枢。" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="boot" aria-hidden="true">
-      <div class="b-rail"><i class="b-l"></i><span class="b-c"><i></i><i></i><i></i><i></i><i></i></span><i class="b-r"></i></div>
-      <div class="b-paper">
-        <div class="b-left">
-          <div class="b-ring"><img src="/images/portrait-linda.webp" alt="" width="160" height="160" decoding="async" fetchpriority="high" /></div>
-          <div class="b-name">Linda</div>
-          <div class="b-tag"></div>
-        </div>
-        <div class="b-right">
-          <div class="b-title"></div>
-          <div class="b-cards"><i class="b-card"></i><i class="b-card"></i></div>
-        </div>
-      </div>
-    </div>
     <div id="root"></div>
-    <script>
-      // /hub、/chat 这些地址由 rewrite 指向同一份 index.html，
-      // 里面预渲染的是首页内容 —— 不是首页就立刻清掉，别让访客先看到别人的首页。
-      if (document.documentElement.classList.contains('not-home')) {
-        var r = document.getElementById('root');
-        if (r) r.innerHTML = '';
-      }
-    </script>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
