@@ -117,7 +117,8 @@ function encodePcmChunksToWav16k(chunks: Float32Array[], inputRate: number): Blo
  */
 export function useVoiceAssistant(
   lang: LangCode,
-  onFinalTranscript: (text: string) => void
+  onFinalTranscript: (text: string) => void,
+  enabled = true
 ) {
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -140,15 +141,16 @@ export function useVoiceAssistant(
   const onFinalRef = useRef(onFinalTranscript);
   onFinalRef.current = onFinalTranscript;
 
-  // Probe /api/stt availability on mount
+  // Probe /api/stt availability on mount (only when voice orb feature is enabled)
   useEffect(() => {
+    if (!enabled) return;
     fetch('/api/stt')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.ready) setServerSttReady(true);
       })
       .catch(() => {});
-  }, []);
+  }, [enabled]);
 
   const clearTimers = useCallback(() => {
     if (silenceTimerRef.current) {

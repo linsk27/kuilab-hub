@@ -87,6 +87,9 @@ function readHashRoute(): PageRoute {
   return 'home';
 }
 
+// Feature flag: hide floating Voice Energy Orb until domestic server backend is deployed
+const ENABLE_VOICE_ORB = false;
+
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() =>
     typeof window !== 'undefined' ? readHashRoute() : 'home'
@@ -318,9 +321,13 @@ export default function App() {
   const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
 
   const { listening, transcribing, micLevelRef, toggleListening, cancelAllVoice } =
-    useVoiceAssistant(lang, (spokenText) => {
-      askVoiceDirect(spokenText);
-    });
+    useVoiceAssistant(
+      lang,
+      (spokenText) => {
+        askVoiceDirect(spokenText);
+      },
+      ENABLE_VOICE_ORB
+    );
 
   const effectiveCoreState: CoreState = listening
     ? 'listening'
@@ -811,23 +818,25 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Persistent Floating Audio-Reactive Voice Assistant Orb (小葵 / Kui-chan) */}
-      <PersistentVoiceOrb
-        theme={theme}
-        lang={lang}
-        coreState={effectiveCoreState}
-        micLevelRef={micLevelRef}
-        inChat={inChat}
-        onToggleMic={() => {
-          if (voiceBusy || voiceStreamPhase !== 'idle') {
-            handleStopSpeaking();
-            cancelAllVoice();
-            return;
-          }
-          toggleListening();
-        }}
-        onStopSpeaking={handleStopSpeaking}
-      />
+      {/* Persistent Floating Audio-Reactive Voice Assistant Orb (temporarily hidden until domestic server is ready) */}
+      {ENABLE_VOICE_ORB && (
+        <PersistentVoiceOrb
+          theme={theme}
+          lang={lang}
+          coreState={effectiveCoreState}
+          micLevelRef={micLevelRef}
+          inChat={inChat}
+          onToggleMic={() => {
+            if (voiceBusy || voiceStreamPhase !== 'idle') {
+              handleStopSpeaking();
+              cancelAllVoice();
+              return;
+            }
+            toggleListening();
+          }}
+          onStopSpeaking={handleStopSpeaking}
+        />
+      )}
 
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
       <PersistentMiniKeyboard lang={lang} />
