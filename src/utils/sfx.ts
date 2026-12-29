@@ -3,8 +3,15 @@
  * Zero external audio files, zero 404s, opt-in by default (never creates AudioContext until user toggles ON).
  */
 
+const LANG_VOICE_CLIPS: Record<string, string> = {
+  zh: '/audio/hello-zh.mp3',
+  en: '/audio/hello-en.mp3',
+  ja: '/audio/hello-ja.mp3',
+  fr: '/audio/hello-fr.mp3',
+};
+
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
-  zh: { text: '你好', locale: 'zh-CN', prefix: 'zh' },
+  zh: { text: '你好呀', locale: 'zh-CN', prefix: 'zh' },
   en: { text: 'Hello', locale: 'en-US', prefix: 'en' },
   ja: { text: 'こんにちは', locale: 'ja-JP', prefix: 'ja' },
   fr: { text: 'Bonjour', locale: 'fr-FR', prefix: 'fr' },
@@ -16,13 +23,15 @@ class SoundEngine {
   private vinylTimer: number | null = null;
   private vinylPlaying = false;
   private vinylStep = 0;
+  private voiceCache = new Map<string, HTMLAudioElement>();
+  private activeVoice: HTMLAudioElement | null = null;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.getVoices();
-      } catch {
-        // ignore
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+      for (const [lang, src] of Object.entries(LANG_VOICE_CLIPS)) {
+        const audio = new Audio(src);
+        audio.preload = 'auto';
+        this.voiceCache.set(lang, audio);
       }
     }
   }
@@ -182,37 +191,56 @@ class SoundEngine {
     this.tick(isWall ? 340 : 540, isWall ? 0.025 : 0.042);
   }
 
-  /** Native localized voice greeting ("你好" / "Hello" / "こんにちは" / "Bonjour") on manual language switch */
+  /** Cute female neural MP3 greeting ("你好呀" / "Hello" / "こんにちは" / "Bonjour") via native HTML5 Audio */
   public speakGreeting(lang: string) {
+    if (typeof window === 'undefined') return;
+    const key = LANG_VOICE_CLIPS[lang] ? lang : 'en';
+
+    try {
+      if (this.activeVoice) {
+        this.activeVoice.pause();
+        this.activeVoice.currentTime = 0;
+      }
+
+      let audio = this.voiceCache.get(key);
+      if (!audio && typeof Audio !== 'undefined') {
+        audio = new Audio(LANG_VOICE_CLIPS[key]);
+        audio.preload = 'auto';
+        this.voiceCache.set(key, audio);
+      }
+
+      if (audio) {
+        audio.currentTime = 0;
+        audio.volume = 0.95;
+        this.activeVoice = audio;
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.speakFallbackTts(key);
+          });
+        }
+        return;
+      }
+    } catch {
+      // fall through to browser speech synthesis fallback
+    }
+
+    this.speakFallbackTts(key);
+  }
+
+  private speakFallbackTts(lang: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const entry = LANG_GREETINGS[lang] || LANG_GREETINGS.en;
     try {
       const synth = window.speechSynthesis;
-      synth.cancel();
-
       const utter = new SpeechSynthesisUtterance(entry.text);
       utter.lang = entry.locale;
-      utter.rate = lang === 'ja' ? 0.96 : 1.0;
-      utter.pitch = 1.02;
-      utter.volume = 0.92;
-
-      const voices = synth.getVoices();
-      if (voices.length > 0) {
-        const lowerLocale = entry.locale.toLowerCase();
-        const match =
-          voices.find(
-            (v) =>
-              v.lang.toLowerCase() === lowerLocale &&
-              /natural|neural|google|xiaoxiao|aria|nanami|denise/i.test(v.name)
-          ) ||
-          voices.find((v) => v.lang.toLowerCase() === lowerLocale) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith(entry.prefix));
-        if (match) utter.voice = match;
-      }
-
+      utter.rate = 1.0;
+      utter.pitch = 1.1;
+      utter.volume = 0.95;
       synth.speak(utter);
     } catch {
-      // Ignore if browser speech synthesis is unavailable
+      // ignore
     }
   }
 
