@@ -26,13 +26,21 @@ let liveCache = {
 
 function loadStaticChunks() {
   if (staticChunksCache) return staticChunksCache;
-  try {
-    const raw = fs.readFileSync(KB_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    staticChunksCache = Array.isArray(parsed.chunks) ? parsed.chunks : [];
-  } catch {
-    staticChunksCache = [];
+  const candidates = [KB_PATH, path.join(process.cwd(), 'shared', 'kb-index.json')];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const raw = fs.readFileSync(candidate, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.chunks) && parsed.chunks.length > 0) {
+        staticChunksCache = parsed.chunks;
+        return staticChunksCache;
+      }
+    } catch {
+      // try next path
+    }
   }
+  staticChunksCache = [];
   return staticChunksCache;
 }
 

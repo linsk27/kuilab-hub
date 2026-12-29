@@ -7,20 +7,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/agent.js": {
-      "maxDuration": 30,
-      "includeFiles": "shared/**"
-    },
-    "api/geo.js": {
-      "maxDuration": 10
-    },
-    "api/guestbook.js": {
-      "maxDuration": 10
-    },
-    "api/gblog.js": {
-      "maxDuration": 10
-    },
-    "api/github.js": {
-      "maxDuration": 10
+      "maxDuration": 30
     }
   },
   "headers": [
@@ -57,6 +44,7 @@
     }
   ],
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
