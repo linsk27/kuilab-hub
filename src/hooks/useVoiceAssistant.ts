@@ -40,6 +40,9 @@ const LOCALE_MAP: Record<LangCode, string> = {
   fr: 'fr-FR',
 };
 
+const SILENCE_COMMIT_MS = 1400; // Auto-submit after 1.4s of silence
+const IDLE_NO_SPEECH_MS = 6500; // Auto-stop if user says nothing
+
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -57,6 +60,8 @@ export function useVoiceAssistant(
   const [supported] = useState<boolean>(() => Boolean(getSpeechRecognitionCtor()));
   const [listening, setListening] = useState(false);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const silenceTimerRef = useRef<number | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
   const latestTextRef = useRef('');
   const submittedRef = useRef(false);
   const onFinalRef = useRef(onFinalTranscript);
@@ -64,14 +69,40 @@ export function useVoiceAssistant(
   onFinalRef.current = onFinalTranscript;
   onInterimRef.current = onInterimTranscript;
 
-  const stopListening = useCallback(() => {
+  const clearTimers = useCallback(() => {
+    if (silenceTimerRef.current) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  }, []);
+
+  const commitAndStop = useCallback(() => {
+    clearTimers();
+    const pending = latestTextRef.current.trim();
     try {
       recRef.current?.stop();
     } catch {
       // ignore
     }
     setListening(false);
-  }, []);
+    if (pending && !submittedRef.current) {
+      submittedRef.current = true;
+      latestTextRef.current = '';
+      onInterimRef.current?.('');
+      onFinalRef.current(pending);
+    } else {
+      onInterimRef.current?.('');
+    }
+  }, [clearTimers]);
+
+  const stopListening = useCallback(() => {
+    // Manual tap to stop: immediately trigger AI reply if anything was spoken
+    commitAndStop();
+  }, [commitAndStop]);
 
   const startListening = useCallback(() => {
     const t = TRANSLATIONS[lang].voice;
@@ -81,9 +112,10 @@ export function useVoiceAssistant(
       return;
     }
 
-    // Barge-in: immediately stop KUI speaking when user taps mic
+    // Instant barge-in: stop KUI speaking when user taps the orb
     sfx.stopSpeaking();
-    sfx.tick(820, 0.032);
+    sfx.tick(840, 0.032);
+    clearTimers();
 
     try {
       recRef.current?.abort();
@@ -93,38 +125,49 @@ export function useVoiceAssistant(
 
     latestTextRef.current = '';
     submittedRef.current = false;
+    onInterimRef.current?.('');
 
     const rec = new Ctor();
     rec.lang = LOCALE_MAP[lang] || 'zh-CN';
-    rec.continuous = false;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
     rec.onstart = () => {
       setListening(true);
       emitIslandPulse(t.micListening, 'VOICE');
+      idleTimerRef.current = window.setTimeout(() => {
+        if (!latestTextRef.current.trim()) {
+          commitAndStop();
+        }
+      }, IDLE_NO_SPEECH_MS);
     };
 
     rec.onresult = (e) => {
+      if (idleTimerRef.current) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+
       let combined = '';
-      let hasFinal = false;
       for (let i = 0; i < e.results.length; i++) {
-        const res = e.results[i];
-        combined += res[0]?.transcript || '';
-        if (res.isFinal) hasFinal = true;
+        combined += e.results[i][0]?.transcript || '';
       }
       const clean = combined.trim();
       latestTextRef.current = clean;
       onInterimRef.current?.(clean);
 
-      if (hasFinal && clean && !submittedRef.current) {
-        submittedRef.current = true;
-        setListening(false);
-        onFinalRef.current(clean);
+      // Reset silence timer on every spoken update — 1.4s after user stops talking, auto-trigger AI!
+      if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
+      if (clean) {
+        silenceTimerRef.current = window.setTimeout(() => {
+          commitAndStop();
+        }, SILENCE_COMMIT_MS);
       }
     };
 
     rec.onerror = (e) => {
+      clearTimers();
       setListening(false);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         emitIslandPulse(t.micDenied, 'VOICE');
@@ -132,10 +175,13 @@ export function useVoiceAssistant(
     };
 
     rec.onend = () => {
+      clearTimers();
       setListening(false);
       const pending = latestTextRef.current.trim();
       if (pending && !submittedRef.current) {
         submittedRef.current = true;
+        latestTextRef.current = '';
+        onInterimRef.current?.('');
         onFinalRef.current(pending);
       }
     };
@@ -146,7 +192,7 @@ export function useVoiceAssistant(
     } catch {
       setListening(false);
     }
-  }, [lang]);
+  }, [lang, clearTimers, commitAndStop]);
 
   const toggleListening = useCallback(() => {
     if (listening) stopListening();
@@ -155,13 +201,14 @@ export function useVoiceAssistant(
 
   useEffect(() => {
     return () => {
+      clearTimers();
       try {
         recRef.current?.abort();
       } catch {
         // ignore
       }
     };
-  }, []);
+  }, [clearTimers]);
 
   return {
     supported,

@@ -73,6 +73,41 @@ async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
     const decoder = new TextDecoder();
     let buf = '';
     let gotAny = false;
+    let leadBuf = '';
+    let moodParsed = false;
+
+    const flushDelta = (delta) => {
+      if (!delta) return;
+      if (!moodParsed) {
+        leadBuf += delta;
+        const m = leadBuf.match(/^\s*\[mood:(cheerful|excited|cozy|playful|shy)\]\s*/i);
+        if (m) {
+          moodParsed = true;
+          sendSSE(res, 'mood', { mood: m[1].toLowerCase() });
+          const rest = leadBuf.slice(m[0].length);
+          leadBuf = '';
+          if (rest) {
+            gotAny = true;
+            sendSSE(res, 'token', { delta: rest });
+          }
+          return;
+        }
+        // Wait briefly only if leading text could still be `[mood:...]`
+        if (leadBuf.trimStart().startsWith('[') && leadBuf.length < 20) {
+          return;
+        }
+        moodParsed = true;
+        const out = leadBuf;
+        leadBuf = '';
+        if (out) {
+          gotAny = true;
+          sendSSE(res, 'token', { delta: out });
+        }
+        return;
+      }
+      gotAny = true;
+      sendSSE(res, 'token', { delta });
+    };
 
     while (true) {
       const { done, value } = await reader.read();
@@ -88,14 +123,15 @@ async function callSingleModel({ baseUrl, apiKey, model, messages, res }) {
         try {
           const parsed = JSON.parse(raw);
           const delta = parsed?.choices?.[0]?.delta?.content;
-          if (delta) {
-            gotAny = true;
-            sendSSE(res, 'token', { delta });
-          }
+          if (delta) flushDelta(delta);
         } catch {
           // ignore partial chunks
         }
       }
+    }
+    if (leadBuf) {
+      gotAny = true;
+      sendSSE(res, 'token', { delta: leadBuf });
     }
     return gotAny;
   } catch {
@@ -214,6 +250,17 @@ export async function handleAgentRequest(req, res) {
     kbStats.rssCount > 0 || kbStats.githubCount > 0
       ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
       : `kb(${kbChunks.length})`;
+
+  const defaultMood =
+    slotResult.intent === 'emotion'
+      ? 'cozy'
+      : slotResult.intent === 'navigate' || slotResult.intent === 'play'
+        ? 'excited'
+        : slotResult.intent === 'ambient' || slotResult.intent === 'theme'
+          ? 'playful'
+          : 'cheerful';
+
+  sendSSE(res, 'mood', { mood: defaultMood });
 
   const usedModel = await streamLiveLLM(
     prompt,

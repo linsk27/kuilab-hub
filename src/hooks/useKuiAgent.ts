@@ -7,6 +7,7 @@ import type {
   LangCode,
   PageRoute,
   RouteGuide,
+  VoiceMood,
 } from '../types/kui';
 
 export interface AskOptions {
@@ -17,9 +18,12 @@ export interface TurnCompleteInfo {
   id: string;
   text: string;
   voiceMode: boolean;
+  mood: VoiceMood;
+  hasComponent: boolean;
 }
 
 const VALID_ROUTES: PageRoute[] = ['home', 'sites', 'projects', 'writing', 'lab', 'about'];
+const VALID_MOODS: VoiceMood[] = ['cheerful', 'excited', 'cozy', 'playful', 'shy'];
 
 export function useKuiAgent(
   onAction?: (action: AgentAction) => void,
@@ -61,6 +65,7 @@ export function useKuiAgent(
       const newTurn: ChatTurn = {
         id,
         prompt,
+        mood: 'cheerful',
         tokens: [],
         component: null,
         payload: null,
@@ -72,6 +77,8 @@ export function useKuiAgent(
       setPulseSignal((n) => n + 1);
 
       let collectedText = '';
+      let detectedMood: VoiceMood = 'cheerful';
+      let mountedComponent: GenerativeComponentType | null = null;
 
       const updateTurn = (updater: (t: ChatTurn) => ChatTurn) => {
         setTurns((prev) => prev.map((t) => (t.id === id ? updater(t) : t)));
@@ -112,6 +119,8 @@ export function useKuiAgent(
               id,
               text: collectedText.trim(),
               voiceMode,
+              mood: detectedMood,
+              hasComponent: Boolean(mountedComponent),
             });
           }
         };
@@ -131,6 +140,12 @@ export function useKuiAgent(
               toolStatus: data.status === 'done' ? 'done' : 'running',
               toolMs: data.ms ? Number(data.ms) : t.toolMs,
             }));
+          } else if (eventName === 'mood') {
+            const m = String(data.mood || '');
+            if (VALID_MOODS.includes(m as VoiceMood)) {
+              detectedMood = m as VoiceMood;
+              updateTurn((t) => ({ ...t, mood: detectedMood }));
+            }
           } else if (eventName === 'token') {
             const delta = String(data.delta || '');
             if (delta) {
@@ -158,10 +173,11 @@ export function useKuiAgent(
               onAction?.({ type: 'cycle_ambient' });
             }
           } else if (eventName === 'ui') {
+            mountedComponent = (data.component as GenerativeComponentType) || null;
             setPulseSignal((n) => n + 1);
             updateTurn((t) => ({
               ...t,
-              component: (data.component as GenerativeComponentType) || null,
+              component: mountedComponent,
               payload: (data.payload as Record<string, unknown>) || null,
             }));
           } else if (eventName === 'guide') {

@@ -2,6 +2,8 @@ export type ThemeMode = 'dark' | 'light';
 
 export type LangCode = 'zh' | 'en' | 'ja' | 'fr';
 
+export type VoiceMood = 'cheerful' | 'excited' | 'cozy' | 'playful' | 'shy';
+
 export type CoreState = 'idle' | 'thinking' | 'streaming' | 'listening' | 'speaking';
 
 export type PageRoute = 'home' | 'sites' | 'projects' | 'writing' | 'lab' | 'about';
@@ -64,6 +66,7 @@ export interface ChatTurn {
   toolName?: string;
   toolStatus?: 'running' | 'done';
   toolMs?: number;
+  mood?: VoiceMood;
   tokens: string[];
   component: GenerativeComponentType | null;
   payload: Record<string, unknown> | null;

@@ -4,10 +4,10 @@
  */
 
 const LANG_VOICE_CLIPS: Record<string, string> = {
-  zh: '/audio/hello-zh.mp3?v=2',
-  en: '/audio/hello-en.mp3?v=2',
-  ja: '/audio/hello-ja.mp3?v=2',
-  fr: '/audio/hello-fr.mp3?v=2',
+  zh: '/audio/hello-zh.mp3?v=3',
+  en: '/audio/hello-en.mp3?v=3',
+  ja: '/audio/hello-ja.mp3?v=3',
+  fr: '/audio/hello-fr.mp3?v=3',
 };
 
 const LANG_GREETINGS: Record<string, { text: string; locale: string; prefix: string }> = {
@@ -227,10 +227,11 @@ class SoundEngine {
     }
   }
 
-  /** Speak any AI reply naturally via /api/tts (unified AvaMultilingualNeural female voice) */
+  /** Speak any AI reply naturally via /api/tts (expressive anime mascot voice + dynamic mood prosody) */
   public async speakText(
     rawText: string,
     lang: string,
+    mood: string = 'cheerful',
     onStateChange?: (speaking: boolean) => void
   ) {
     if (typeof window === 'undefined') return;
@@ -246,7 +247,7 @@ class SoundEngine {
       const resp = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang }),
+        body: JSON.stringify({ text, lang, mood }),
         signal: controller.signal,
       });
 
