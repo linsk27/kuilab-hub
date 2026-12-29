@@ -114,7 +114,11 @@ export default function App() {
   );
   const t = TRANSLATIONS[lang];
   const [ambientMode, setAmbientMode] = useState<AmbientMode>('life');
-  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = window.localStorage.getItem('kui-sfx');
+    return saved !== '0';
+  });
   const [showMeGuide, setShowMeGuide] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     return window.sessionStorage.getItem('kui-me-guided') !== '1';
@@ -348,6 +352,28 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
     window.localStorage.setItem('kui-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    sfx.syncEnabled(sfxEnabled);
+    try {
+      window.localStorage.setItem('kui-sfx', sfxEnabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sfxEnabled]);
+
+  // Silently unlock audio on the visitor's very first tap/keypress so default-ON sound works immediately
+  useEffect(() => {
+    const unlockOnce = () => {
+      if (sfx.enabled) sfx.unlockAudio();
+    };
+    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+    window.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;

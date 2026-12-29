@@ -24,7 +24,7 @@ const SILENT_WAV =
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  public enabled = false;
+  public enabled = true;
   private vinylTimer: number | null = null;
   private vinylPlaying = false;
   private vinylStep = 0;
@@ -124,6 +124,13 @@ class SoundEngine {
       return this.ctx;
     } catch {
       return null;
+    }
+  }
+
+  public syncEnabled(on: boolean) {
+    this.enabled = on;
+    if (!on) {
+      this.stopVinyl();
     }
   }
 
