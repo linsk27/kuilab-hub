@@ -195,11 +195,51 @@ function tileTone(val: number): string {
   return 'bg-[var(--invert-bg)] text-[var(--invert-text)] border-[var(--invert-bg)]';
 }
 
+const STORAGE_KEY = 'kui-2048-state-v1';
+
+interface Game2048State {
+  board: Board;
+  score: number;
+  best: number;
+}
+
+function isValidBoard(b: unknown): b is Board {
+  if (!Array.isArray(b) || b.length !== 4) return false;
+  let nonZero = 0;
+  for (const row of b) {
+    if (!Array.isArray(row) || row.length !== 4) return false;
+    for (const v of row) {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return false;
+      if (v > 0) nonZero++;
+    }
+  }
+  return nonZero > 0;
+}
+
+function loadSaved2048(): Game2048State {
+  if (typeof window === 'undefined') {
+    return { board: initBoard(), score: 0, best: 0 };
+  }
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (isValidBoard(parsed?.board)) {
+        const score = typeof parsed.score === 'number' && parsed.score >= 0 ? parsed.score : 0;
+        const best = typeof parsed.best === 'number' && parsed.best >= score ? parsed.best : score;
+        return { board: parsed.board, score, best };
+      }
+    }
+  } catch {
+    // ignore corrupt storage
+  }
+  return { board: initBoard(), score: 0, best: 0 };
+}
+
 export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
   const t = TRANSLATIONS[lang].games.g2048;
-  const [board, setBoard] = useState<Board>(() => initBoard());
-  const [score, setScore] = useState(0);
-  const [best, setBest] = useState(0);
+  const [game, setGame] = useState<Game2048State>(() => loadSaved2048());
+  const { board, score, best } = game;
   const [aiAuto, setAiAuto] = useState(false);
   const [speedMs, setSpeedMs] = useState(110);
   const [aiScores, setAiScores] = useState<Record<Dir, number | null>>({
@@ -213,25 +253,36 @@ export const Ai2048Game: React.FC<{ lang: LangCode }> = ({ lang }) => {
 
   const gameOver = !canMoveAny(board);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+    } catch {
+      // ignore quota/private mode errors
+    }
+  }, [game]);
+
   const applyMove = useCallback((dir: Dir) => {
-    setBoard((prev) => {
-      const res = moveBoard(prev, dir);
+    setGame((prev) => {
+      const res = moveBoard(prev.board, dir);
       if (!res.moved) return prev;
       sfx.tileMerge(res.gained);
-      setScore((s) => {
-        const next = s + res.gained;
-        setBest((b) => Math.max(b, next));
-        return next;
-      });
-      setLastDir(dir);
-      return spawnTile(res.board);
+      const nextScore = prev.score + res.gained;
+      return {
+        board: spawnTile(res.board),
+        score: nextScore,
+        best: Math.max(prev.best, nextScore),
+      };
     });
+    setLastDir(dir);
   }, []);
 
   const reset = () => {
     setAiAuto(false);
-    setBoard(initBoard());
-    setScore(0);
+    setGame((prev) => ({
+      board: initBoard(),
+      score: 0,
+      best: prev.best,
+    }));
     setLastDir(null);
     setAiScores({ up: null, down: null, left: null, right: null });
   };

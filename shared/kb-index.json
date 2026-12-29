@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T07:47:31.019Z",
+  "generatedAt": "2026-12-29T10:12:02.153Z",
   "count": 69,
   "chunks": [
     {
@@ -44,7 +44,7 @@
         "蓝桥杯"
       ],
       "url": "https://gblog.kuilab.cn/",
-      "content": "姓名：林仕逵（网名 404_@林达 / Linda），求职方向：Web 开发 / AI 应用开发（2026 届），意向城市：广州 / 深圳。教育背景：惠州学院 软件工程（本科 · 2026 届）（2022.09 – 2026.06）。所获荣誉：全国大学生计算机设计大赛全国三等奖、蓝桥杯 C++ B 组广东省二等奖、三等奖、中国国际大学生创新大赛院赛特等奖、校数学竞赛三等奖、团支部十佳部长。核心技能：前端开发(Vue2 / Vue3/React/Nuxt3/TypeScript/Pinia/UniApp/H5/Element UI/Plus)；AI 应用(AI Agent/RAG/Embedding/向量检索/SSE)；后端与工程化(Flask/MySQL/SQLAlchemy/RESTful API/Vite/SSR/SSG/Nginx)；可视化(Three.js/ECharts/Canvas / 3D)。独立上线站点：GBlog(技术博客, https://gblog.kuilab.cn/)；面试边注(AI 面试官与图解题库, https://interview.linsk27.dpdns.org/)；大肥鱼账本(实时入账交互账本, https://dsmoney.kuilab.cn/)；Signal Atlas(Three.js 3D 工作站, https://linsk27.dpdns.org/)。联系方式：邮箱 1809578063@qq.com，微信 linsk27，GitHub https://github.com/linsk27，博客 https://gblog.kuilab.cn/，Bilibili https://space.bilibili.com/674582664。原版简历 PDF：/resume.pdf。"
+      "content": "姓名：林仕逵（网名 404_@林达 / Linda），求职方向：Web 开发 / AI 应用开发（2026 届），意向城市：广州 / 深圳。教育背景：惠州学院 软件工程（本科 · 2026 届）（2022.09 – 2026.06）。所获荣誉：全国大学生计算机设计大赛全国三等奖、蓝桥杯 C++ B 组广东省二等奖、三等奖、中国国际大学生创新大赛院赛特等奖、校数学竞赛三等奖、团支部十佳部长。核心技能：前端开发(Vue2 / Vue3/React/Nuxt3/TypeScript/Pinia/UniApp/H5/Element UI/Plus)；AI 应用(AI Agent/RAG/Embedding/向量检索/SSE)；后端与工程化(Flask/MySQL/SQLAlchemy/RESTful API/Vite/SSR/SSG/Nginx)；可视化(Three.js/ECharts/Canvas / 3D)。独立上线站点：GBlog(技术博客, https://gblog.kuilab.cn/)；面试边注(AI 面试官与图解题库, https://interview.kuilab.cn/)；大肥鱼账本(实时入账交互账本, https://dsmoney.kuilab.cn/)；Signal Atlas(Three.js 3D 工作站, https://linsk27.dpdns.org/)。联系方式：邮箱 1809578063@qq.com，微信 linsk27，GitHub https://github.com/linsk27，博客 https://gblog.kuilab.cn/，Bilibili https://space.bilibili.com/674582664。原版简历 PDF：/resume.pdf。"
     },
     {
       "id": "intern-广东华南虎科技有限公司",
@@ -171,8 +171,8 @@
         "React",
         "Diagrams"
       ],
-      "url": "https://interview.linsk27.dpdns.org/",
-      "content": "面试边注 属于 AI Product 类作品，技术栈：LLM Eval、React、Diagrams。简介：白话题解、图解、主动练习与 AI 面试官逐点评分。 在线地址：https://interview.linsk27.dpdns.org/。"
+      "url": "https://interview.kuilab.cn/",
+      "content": "面试边注 属于 AI Product 类作品，技术栈：LLM Eval、React、Diagrams。简介：白话题解、图解、主动练习与 AI 面试官逐点评分。 在线地址：https://interview.kuilab.cn/。"
     },
     {
       "id": "project-codex-home-migrate",

@@ -17,40 +17,91 @@ interface Spark {
 const W = 760;
 const H = 400;
 const PADDLE_W = 10;
-const PADDLE_H = 74;
+const PLAYER_PADDLE_H = 82;
+const AI_PADDLE_H = 68;
 const BALL_R = 6;
 
-const AI_CONFIG: Record<Difficulty, { speed: number; jitter: number; label: string }> = {
-  easy: { speed: 240, jitter: 36, label: 'EASY' },
-  pro: { speed: 370, jitter: 14, label: 'PRO' },
-  insane: { speed: 540, jitter: 2, label: 'NEURAL' },
+interface AiProfile {
+  speed: number;
+  jitter: number;
+  maxBounces: number; // 0 = no bounce foresight, 1 = 1 bounce, 4 = full ray
+  reactX: number;     // only tracks once ball passes this fraction of court
+  thinkEvery: number; // human-like reaction cadence in seconds
+  missChance: number; // chance of over/under-reading sharp returns
+  label: string;
+}
+
+const AI_CONFIG: Record<Difficulty, AiProfile> = {
+  easy: {
+    speed: 190,
+    jitter: 58,
+    maxBounces: 0,
+    reactX: 0.44,
+    thinkEvery: 0.24,
+    missChance: 0.22,
+    label: 'EASY',
+  },
+  pro: {
+    speed: 285,
+    jitter: 32,
+    maxBounces: 1,
+    reactX: 0.26,
+    thinkEvery: 0.13,
+    missChance: 0.1,
+    label: 'PRO',
+  },
+  insane: {
+    speed: 385,
+    jitter: 14,
+    maxBounces: 4,
+    reactX: 0.12,
+    thinkEvery: 0.055,
+    missChance: 0.03,
+    label: 'NEURAL',
+  },
 };
 
-function predictBallY(bx: number, by: number, vx: number, vy: number, targetX: number) {
+function predictBallY(
+  bx: number,
+  by: number,
+  vx: number,
+  vy: number,
+  targetX: number,
+  maxBounces: number
+) {
   const pts: { x: number; y: number }[] = [{ x: bx, y: by }];
   if (vx <= 0) return { targetY: H / 2, pts };
+  if (maxBounces <= 0) {
+    return {
+      targetY: Math.max(AI_PADDLE_H / 2, Math.min(H - AI_PADDLE_H / 2, by)),
+      pts: [
+        { x: bx, y: by },
+        { x: targetX, y: by },
+      ],
+    };
+  }
   let x = bx;
   let y = by;
   let dy = vy;
-  let guard = 0;
-  while (x < targetX && guard < 8) {
-    guard++;
+  let bounces = 0;
+  while (x < targetX && bounces <= maxBounces) {
     const timeToTarget = (targetX - x) / vx;
     const timeToWall =
       dy > 0 ? (H - BALL_R - y) / dy : dy < 0 ? (BALL_R - y) / dy : Infinity;
-    if (timeToWall < timeToTarget) {
+    if (timeToWall < timeToTarget && bounces < maxBounces) {
       x += vx * timeToWall;
       y += dy * timeToWall;
       dy = -dy;
+      bounces++;
       pts.push({ x, y });
     } else {
       y += dy * timeToTarget;
       x = targetX;
-      pts.push({ x, y });
+      pts.push({ x, y: Math.max(BALL_R, Math.min(H - BALL_R, y)) });
       break;
     }
   }
-  return { targetY: Math.max(PADDLE_H / 2, Math.min(H - PADDLE_H / 2, y)), pts };
+  return { targetY: Math.max(AI_PADDLE_H / 2, Math.min(H - AI_PADDLE_H / 2, y)), pts };
 }
 
 export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
@@ -70,9 +121,9 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
   }, [theme, running, difficulty, showAiVision]);
 
   const gameRef = useRef({
-    py: H / 2 - PADDLE_H / 2,
-    ay: H / 2 - PADDLE_H / 2,
-    targetPy: H / 2 - PADDLE_H / 2,
+    py: H / 2 - PLAYER_PADDLE_H / 2,
+    ay: H / 2 - AI_PADDLE_H / 2,
+    targetPy: H / 2 - PLAYER_PADDLE_H / 2,
     bx: W / 2,
     by: H / 2,
     vx: 310,
@@ -85,6 +136,9 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
     trail: [] as { x: number; y: number }[],
     sparks: [] as Spark[],
     aiNoise: 0,
+    aiTargetY: H / 2 - AI_PADDLE_H / 2,
+    aiThinkClock: 0,
+    aiMissBias: 0,
   });
 
   const resetBall = (dir: number) => {
@@ -98,6 +152,8 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
     g.rally = 0;
     g.trail = [];
     g.aiNoise = (Math.random() - 0.5) * 2;
+    g.aiMissBias = 0;
+    g.aiThinkClock = 0;
   };
 
   const resetMatch = () => {
@@ -105,9 +161,10 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
     g.playerScore = 0;
     g.aiScore = 0;
     g.rally = 0;
-    g.py = H / 2 - PADDLE_H / 2;
-    g.ay = H / 2 - PADDLE_H / 2;
+    g.py = H / 2 - PLAYER_PADDLE_H / 2;
+    g.ay = H / 2 - AI_PADDLE_H / 2;
     g.targetPy = g.py;
+    g.aiTargetY = g.ay;
     resetBall(1);
     setScore({ player: 0, ai: 0, rally: 0, best: g.best });
     setRunning(true);
@@ -190,27 +247,38 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
 
       const aiPaddleX = W - 26 - PADDLE_W;
       const playerPaddleX = 26;
+      const ai = AI_CONFIG[diff];
 
-      // Predict AI target trajectory
-      const pred = predictBallY(g.bx, g.by, g.vx, g.vy, aiPaddleX);
+      // Predict AI target trajectory based on difficulty foresight
+      const pred = predictBallY(g.bx, g.by, g.vx, g.vy, aiPaddleX, ai.maxBounces);
 
       if (isRun) {
         // Player paddle (keyboard + smooth pointer follow)
-        if (g.keys.up) g.targetPy -= 460 * dt;
-        if (g.keys.down) g.targetPy += 460 * dt;
-        g.targetPy = Math.max(10, Math.min(H - PADDLE_H - 10, g.targetPy));
-        g.py += (g.targetPy - g.py) * Math.min(1, dt * 22);
+        if (g.keys.up) g.targetPy -= 490 * dt;
+        if (g.keys.down) g.targetPy += 490 * dt;
+        g.targetPy = Math.max(10, Math.min(H - PLAYER_PADDLE_H - 10, g.targetPy));
+        g.py += (g.targetPy - g.py) * Math.min(1, dt * 24);
 
-        // AI paddle
-        const ai = AI_CONFIG[diff];
-        const desiredAy =
-          g.vx > 0
-            ? pred.targetY - PADDLE_H / 2 + g.aiNoise * ai.jitter
-            : H / 2 - PADDLE_H / 2;
-        const deltaAy = desiredAy - g.ay;
-        const maxStep = ai.speed * dt;
+        // Human-like AI paddle with reaction cadence, foresight limit & rally fatigue
+        g.aiThinkClock += dt;
+        if (g.aiThinkClock >= ai.thinkEvery) {
+          g.aiThinkClock = 0;
+          if (g.vx > 0 && g.bx >= W * ai.reactX) {
+            const fatigue = Math.min(26, g.rally * 3.5);
+            g.aiTargetY =
+              pred.targetY -
+              AI_PADDLE_H / 2 +
+              g.aiNoise * (ai.jitter + fatigue) +
+              g.aiMissBias;
+          } else {
+            g.aiTargetY = H / 2 - AI_PADDLE_H / 2 + g.aiNoise * 16;
+          }
+        }
+        const deltaAy = g.aiTargetY - g.ay;
+        const fatigueSpeed = Math.max(0.76, 1 - g.rally * 0.025);
+        const maxStep = ai.speed * fatigueSpeed * dt;
         g.ay += Math.max(-maxStep, Math.min(maxStep, deltaAy));
-        g.ay = Math.max(10, Math.min(H - PADDLE_H - 10, g.ay));
+        g.ay = Math.max(10, Math.min(H - AI_PADDLE_H - 10, g.ay));
 
         // Ball motion
         g.bx += g.vx * dt;
@@ -227,23 +295,30 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
           sfx.pongHit(true);
         }
 
-        // Player paddle collision
+        // Player paddle collision (outer edge shots add sharp angle & smash burst!)
         if (
           g.vx < 0 &&
           g.bx - BALL_R <= playerPaddleX + PADDLE_W &&
           g.bx + BALL_R >= playerPaddleX &&
           g.by + BALL_R >= g.py &&
-          g.by - BALL_R <= g.py + PADDLE_H
+          g.by - BALL_R <= g.py + PLAYER_PADDLE_H
         ) {
-          const hitNorm = ((g.by - (g.py + PADDLE_H / 2)) / (PADDLE_H / 2));
-          const speed = Math.min(680, Math.hypot(g.vx, g.vy) * 1.055);
-          const angle = hitNorm * 0.92;
+          const hitNorm = (g.by - (g.py + PLAYER_PADDLE_H / 2)) / (PLAYER_PADDLE_H / 2);
+          const isEdgeSmash = Math.abs(hitNorm) > 0.62;
+          const speed = Math.min(720, Math.hypot(g.vx, g.vy) * (isEdgeSmash ? 1.1 : 1.05));
+          const angle = hitNorm * (isEdgeSmash ? 1.02 : 0.9);
           g.bx = playerPaddleX + PADDLE_W + BALL_R;
           g.vx = Math.cos(angle) * speed;
           g.vy = Math.sin(angle) * speed;
           g.rally += 1;
           g.best = Math.max(g.best, g.rally);
           g.aiNoise = (Math.random() - 0.5) * 2;
+          // Sharp edge returns have a realistic chance to catch AI slightly off-guard
+          const effectiveMiss = ai.missChance + (isEdgeSmash ? 0.14 : 0);
+          g.aiMissBias =
+            Math.random() < effectiveMiss
+              ? (Math.random() < 0.5 ? -1 : 1) * (AI_PADDLE_H * 0.72 + Math.random() * 24)
+              : 0;
           sfx.pongHit(false);
           spawnSparks(g.bx, g.by, 1);
           setScore({
@@ -260,16 +335,17 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
           g.bx + BALL_R >= aiPaddleX &&
           g.bx - BALL_R <= aiPaddleX + PADDLE_W &&
           g.by + BALL_R >= g.ay &&
-          g.by - BALL_R <= g.ay + PADDLE_H
+          g.by - BALL_R <= g.ay + AI_PADDLE_H
         ) {
-          const hitNorm = ((g.by - (g.ay + PADDLE_H / 2)) / (PADDLE_H / 2));
-          const speed = Math.min(680, Math.hypot(g.vx, g.vy) * 1.055);
-          const angle = hitNorm * 0.9;
+          const hitNorm = (g.by - (g.ay + AI_PADDLE_H / 2)) / (AI_PADDLE_H / 2);
+          const speed = Math.min(640, Math.hypot(g.vx, g.vy) * 1.03);
+          const angle = hitNorm * 0.85;
           g.bx = aiPaddleX - BALL_R;
           g.vx = -Math.cos(angle) * speed;
           g.vy = Math.sin(angle) * speed;
           g.rally += 1;
           g.best = Math.max(g.best, g.rally);
+          g.aiMissBias = 0;
           sfx.pongHit(false);
           spawnSparks(g.bx, g.by, -1);
           setScore({
@@ -366,8 +442,8 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
 
       // Paddles & Ball
       ctx.fillStyle = fgColor;
-      ctx.fillRect(playerPaddleX, g.py, PADDLE_W, PADDLE_H);
-      ctx.fillRect(aiPaddleX, g.ay, PADDLE_W, PADDLE_H);
+      ctx.fillRect(playerPaddleX, g.py, PADDLE_W, PLAYER_PADDLE_H);
+      ctx.fillRect(aiPaddleX, g.ay, PADDLE_W, AI_PADDLE_H);
       ctx.fillRect(g.bx - BALL_R, g.by - BALL_R, BALL_R * 2, BALL_R * 2);
     };
 
@@ -380,7 +456,7 @@ export const NeuralPongGame: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({
     const y = ((e.clientY - rect.top) / rect.height) * H;
     gameRef.current.targetPy = Math.max(
       10,
-      Math.min(H - PADDLE_H - 10, y - PADDLE_H / 2)
+      Math.min(H - PLAYER_PADDLE_H - 10, y - PLAYER_PADDLE_H / 2)
     );
   };
 
