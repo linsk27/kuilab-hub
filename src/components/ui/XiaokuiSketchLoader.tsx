@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import xiaokuiCutoutUrl from '../../assets/xiaokui-cutout.png?inline';
 import type { LangCode } from '../../types/kui';
 
 interface XiaokuiSketchLoaderProps {
@@ -14,34 +15,6 @@ const DEFAULT_LABELS: Record<LangCode, string> = {
   ja: '小葵がお絵かき中…',
   fr: 'Kui-chan peint sur le mur…',
 };
-
-const CUTOUT_URL = '/xiaokui-cutout.png?v=3';
-
-// Shared preloaded transparent PNG singleton so every loader renders on Frame 1
-let sharedImg: HTMLImageElement | null = null;
-let sharedReady = false;
-const readyListeners = new Set<() => void>();
-
-function ensureCutoutSprite(onReady: () => void): HTMLImageElement | null {
-  if (typeof window === 'undefined') return null;
-  if (!sharedImg) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = CUTOUT_URL;
-    img.onload = () => {
-      sharedReady = true;
-      readyListeners.forEach((fn) => fn());
-      readyListeners.clear();
-    };
-    sharedImg = img;
-  }
-  if (sharedReady && sharedImg.naturalWidth > 0) {
-    onReady();
-  } else {
-    readyListeners.add(onReady);
-  }
-  return sharedImg;
-}
 
 interface ShardSpec {
   phase: number;
@@ -133,9 +106,11 @@ function drawPolyShard(
 }
 
 /**
- * Transparent-Background Cutout Xiaokui (小葵) Painting Directly onto the Real Webpage Wall.
- * Zero dark box or background rectangle — Xiaokui stands directly on the live UI surface
- * and paints luminous golden starlight strokes & floating low-poly shards onto the page itself.
+ * Zero-Latency Inlined Cutout Xiaokui (小葵) Painting Directly onto the Real Webpage Wall.
+ * - Uses an inlined 42KB transparent PNG DOM <img> so Xiaokui is GUARANTEED visible on Frame 0
+ *   even on slow mobile / WeChat browsers (zero external image fetch wait!).
+ * - Synchronized transparent <canvas> paints glowing golden starlight ribbons & floating low-poly
+ *   crystal shards directly off her raised paintbrush tip onto the live page surface.
  */
 export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
   variant = 'compact',
@@ -145,6 +120,7 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
 }) => {
   const caption = label || DEFAULT_LABELS[lang] || DEFAULT_LABELS.zh;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spriteWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (variant === 'mini') return;
@@ -157,8 +133,6 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
     let disposed = false;
     let lastW = 0;
     let lastH = 0;
-
-    const img = ensureCutoutSprite(() => {});
 
     const syncSize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -175,41 +149,43 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
       return { w, h };
     };
 
-    const draw = (now: number) => {
-      if (disposed) return;
-      rafId = window.requestAnimationFrame(draw);
-      if (document.hidden) return;
-
+    const renderFrame = (now: number) => {
       const { w, h } = syncSize();
       const t = now * 0.001;
       const isDark =
         typeof document === 'undefined' ||
         document.documentElement.getAttribute('data-theme') !== 'light';
 
-      // 100% transparent canvas — real webpage/grid shows right through!
       ctx.clearRect(0, 0, w, h);
 
-      // Compute Xiaokui cutout placement on the right foreground
-      const aspect = img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0.652;
-      const spriteH = Math.min(h * 0.9, w * 0.62);
+      // Compute exact synced sprite geometry (aspect = 248 / 380 = 0.6526)
+      const aspect = 248 / 380;
+      const spriteH = Math.min(h * 0.9, w * 0.54);
       const spriteW = spriteH * aspect;
 
       const bobY = Math.sin(t * 2.9) * 3.0;
       const swayX = Math.cos(t * 1.8) * 2.0;
-      const rockAngle = Math.sin(t * 2.4) * 0.026;
+      const rockDeg = Math.sin(t * 2.4) * 1.5;
+      const rockRad = (rockDeg * Math.PI) / 180;
 
-      const cx = Math.min(w * 0.74, w - spriteW * 0.52) + swayX;
+      const cx = Math.min(w * 0.75, w - spriteW * 0.52) + swayX;
       const bottomY = h * 0.95;
 
-      // Exact tip of Xiaokui's raised paintbrush on Flagship 1 cutout (~0.018, 0.052)
+      // Sync DOM <img> wrapper position & subtle sway directly (zero React re-renders!)
+      if (spriteWrapRef.current) {
+        spriteWrapRef.current.style.width = `${spriteW}px`;
+        spriteWrapRef.current.style.height = `${spriteH}px`;
+        spriteWrapRef.current.style.transform = `translate3d(${(cx - spriteW * 0.5).toFixed(1)}px, ${(bottomY - spriteH + bobY).toFixed(1)}px, 0) rotate(${rockDeg.toFixed(2)}deg)`;
+      }
+
+      // Exact tip of Xiaokui's raised paintbrush (normalized 0.018, 0.052 relative to sprite)
       const relTipX = (0.018 - 0.5) * spriteW;
       const relTipY = (0.052 - 1.0) * spriteH;
-      const cosA = Math.cos(rockAngle);
-      const sinA = Math.sin(rockAngle);
+      const cosA = Math.cos(rockRad);
+      const sinA = Math.sin(rockRad);
       const brushX = cx + relTipX * cosA - relTipY * sinA;
       const brushY = bottomY + bobY + relTipX * sinA + relTipY * cosA;
 
-      // Wall ribbon target path sweeping left across the transparent wall from her brush tip
       const p0x = brushX;
       const p0y = brushY;
       const p1x = Math.max(w * 0.08, brushX - w * 0.18);
@@ -234,7 +210,23 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         return [x, y];
       };
 
-      // 1. Subtle painted translucent wall ribbon (base stroke drawn right onto the page)
+      // 1. Soft ground contact shadow under Xiaokui's boots
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        bottomY - 2,
+        spriteW * 0.26 * (1 - bobY * 0.012),
+        Math.max(3.5, spriteH * 0.03),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.32)' : 'rgba(17, 17, 19, 0.12)';
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Luminous golden ribbon painted directly onto the transparent page wall
       const cycle = (t * 0.52) % 1.35;
       const drawProgress = Math.min(1, cycle / 0.92);
       const fadeOut = cycle > 1.08 ? Math.max(0, 1 - (cycle - 1.08) / 0.27) : 1;
@@ -267,7 +259,6 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         ctx.shadowBlur = isDark ? 14 : 8;
         ctx.stroke();
 
-        // Secondary delicate parallel filament stroke
         ctx.beginPath();
         for (let i = 0; i <= steps; i++) {
           const u = (drawProgress * i) / steps;
@@ -283,7 +274,6 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        // Prominent painted 4-point star emblem pulsing above the curve
         if (drawProgress > 0.35) {
           const [starCx, starCy] = sampleCurve(0.42);
           const starAlpha = Math.min(1, (drawProgress - 0.35) / 0.25) * fadeOut;
@@ -292,7 +282,7 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         }
       }
 
-      // 2. Floating low-poly diamond shards & sparkles streaming off the wall stroke
+      // 3. Floating low-poly diamond shards & sparkles
       for (const s of SHARDS) {
         const life = (t * s.speed + s.phase) % 1;
         const alpha = Math.sin(life * Math.PI);
@@ -308,34 +298,9 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         }
       }
 
-      // 3. Soft contact shadow under Xiaokui's sneakers (gives grounded 3D depth on the transparent surface)
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(
-        cx,
-        bottomY - 2,
-        spriteW * 0.28 * (1 - bobY * 0.012),
-        Math.max(3.5, spriteH * 0.032),
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(17, 17, 19, 0.13)';
-      ctx.fill();
-      ctx.restore();
-
-      // 4. Render crisp transparent Xiaokui cutout sprite with subtle sway around her feet
-      if (img && img.complete && img.naturalWidth > 0) {
-        ctx.save();
-        ctx.translate(cx, bottomY + bobY);
-        ctx.rotate(rockAngle);
-        ctx.drawImage(img, -spriteW * 0.5, -spriteH, spriteW, spriteH);
-        ctx.restore();
-      }
-
-      // 5. Warm brush-tip glow right on top of the raised brush bristle
+      // 4. Warm brush-tip glow right at the raised paintbrush tip
       const tipPulse = 0.65 + 0.35 * Math.sin(t * 4.8);
-      const tipRadius = Math.max(14, spriteW * 0.15);
+      const tipRadius = Math.max(14, spriteW * 0.16);
       const tipGlow = ctx.createRadialGradient(brushX, brushY, 1, brushX, brushY, tipRadius);
       tipGlow.addColorStop(
         0,
@@ -350,7 +315,17 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
       ctx.fill();
     };
 
-    rafId = window.requestAnimationFrame(draw);
+    const tick = (now: number) => {
+      if (disposed) return;
+      if (!document.hidden) {
+        renderFrame(now);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    // Paint and position sprite immediately on mount (zero 1-frame jump on mobile)
+    renderFrame(performance.now());
+    rafId = window.requestAnimationFrame(tick);
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
@@ -364,13 +339,30 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         aria-label={caption}
       >
         <img
-          src={CUTOUT_URL}
+          src={xiaokuiCutoutUrl}
           alt={caption}
-          className="h-[88%] w-auto object-contain drop-shadow-sm"
+          className="h-[90%] w-auto object-contain drop-shadow-sm"
         />
       </div>
     );
   }
+
+  const stage = (
+    <div className="relative h-full w-full overflow-hidden">
+      <canvas ref={canvasRef} className="pointer-events-none block h-full w-full" />
+      <div
+        ref={spriteWrapRef}
+        style={{ transformOrigin: '50% 100%' }}
+        className="pointer-events-none absolute left-0 top-0 will-change-transform"
+      >
+        <img
+          src={xiaokuiCutoutUrl}
+          alt={caption}
+          className="block h-full w-full object-contain"
+        />
+      </div>
+    </div>
+  );
 
   if (variant === 'full') {
     return (
@@ -379,9 +371,7 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
         role="status"
         aria-label={caption}
       >
-        <div className="relative aspect-[16/9] w-full max-w-[380px]">
-          <canvas ref={canvasRef} className="block h-full w-full" />
-        </div>
+        <div className="relative aspect-[16/9] w-full max-w-[380px]">{stage}</div>
 
         <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/85 px-3.5 py-1 backdrop-blur-md">
           <span className="relative flex h-1.5 w-1.5">
@@ -396,15 +386,14 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
     );
   }
 
-  // Compact variant: transparent cutout Xiaokui painting directly onto the card cover slot
   return (
     <div
       className={`relative h-full w-full overflow-hidden bg-transparent select-none ${className}`}
       role="status"
       aria-label={caption}
     >
-      <canvas ref={canvasRef} className="block h-full w-full" />
-      <div className="pointer-events-none absolute bottom-2.5 left-3">
+      {stage}
+      <div className="pointer-events-none absolute bottom-2.5 left-3 z-10">
         <span className="font-mono-ui inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/85 px-2.5 py-0.5 text-[10px] tracking-[0.08em] text-[var(--text-2)] backdrop-blur-md">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
           <span>{caption}</span>
