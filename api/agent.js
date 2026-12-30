@@ -43,13 +43,13 @@ function wait(ms) {
 
 async function callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, res }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
+  const timer = setTimeout(() => controller.abort(), 14_000);
 
   const payload = {
     model,
     stream: true,
-    temperature: 0.25,
-    max_tokens: maxTokens || 380,
+    temperature: 0.68,
+    max_tokens: maxTokens || 960,
     messages,
   };
 
@@ -163,8 +163,8 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
             typeof m.content === 'string' &&
             m.content.trim()
         )
-        .slice(-8)
-        .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 600) }))
+        .slice(-16)
+        .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 1200) }))
     : [];
 
   const LANG_SUFFIX = {
@@ -183,7 +183,7 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
     { role: 'user', content: `${prompt}${LANG_SUFFIX[lang] || ''}` },
   ];
 
-  const maxTokens = voiceMode ? 85 : 380;
+  const maxTokens = voiceMode ? 110 : 960;
   for (const model of candidates) {
     const ok = await callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, res });
     if (ok) return model;
@@ -219,7 +219,7 @@ export async function handleAgentRequest(req, res) {
     return;
   }
 
-  const prompt = String(body?.prompt || '').trim().slice(0, 600);
+  const prompt = String(body?.prompt || '').trim().slice(0, 1200);
   const history = Array.isArray(body?.history) ? body.history : [];
   const lang = ['zh', 'en', 'ja', 'fr'].includes(body?.lang) ? body.lang : 'zh';
   const voiceMode = Boolean(body?.voiceMode);
@@ -282,12 +282,21 @@ export async function handleAgentRequest(req, res) {
     return;
   }
 
+  // Context-aware KB retrieval: enrich short follow-ups ("详细说说", "为什么") with the previous user topic
+  const prevUserMsg = [...history]
+    .reverse()
+    .find((m) => m && m.role === 'user' && typeof m.content === 'string' && m.content.trim());
+  const retrievalQuery =
+    prompt.length < 24 && prevUserMsg
+      ? `${prevUserMsg.content.trim().slice(0, 160)} ${prompt}`
+      : prompt;
+
   // Retrieve grounded chunks (<1ms non-blocking static KB in voiceMode unless asking about live GitHub/RSS)
   const needsLive =
-    !voiceMode || /(最新|最近|刚更新|github|仓库|动态|rss|博客)/i.test(prompt);
+    !voiceMode || /(最新|最近|刚更新|github|仓库|动态|rss|博客)/i.test(retrievalQuery);
   const { chunks: kbChunks, stats: kbStats } = await retrieveKnowledge(
-    prompt,
-    voiceMode ? 3 : 5,
+    retrievalQuery,
+    voiceMode ? 3 : 6,
     { fast: !needsLive }
   );
 

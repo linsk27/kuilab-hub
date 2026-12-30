@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   Camera,
@@ -166,7 +166,9 @@ const ArticleCover: React.FC<{
         : 'aspect-[16/10] w-full';
 
   return (
-    <div
+    <motion.div
+      layoutId={variant !== 'list' ? `article-cover-${article.id}` : undefined}
+      transition={{ type: 'spring', stiffness: 310, damping: 32 }}
       className={`relative overflow-hidden bg-[var(--surface-solid)] ${sizeClass}`}
     >
       <img
@@ -195,7 +197,7 @@ const ArticleCover: React.FC<{
           DEFAULT COVER
         </span>
       )}
-    </div>
+    </motion.div>
   );
 };
 
@@ -279,34 +281,41 @@ export const WorkPage: React.FC<{
     [articleCat, articles]
   );
 
-  if (tab === 'writing' && activeArticle) {
-    return (
-      <Suspense fallback={<WidgetFallback minHeight="min-h-[60vh]" />}>
-        <ArticleReader
-          article={activeArticle}
-          allArticles={articles}
-          lang={lang}
-          onBack={() => setActiveArticle(null)}
-          onSelectArticle={(next) => setActiveArticle(next)}
-          onAskAbout={(prompt) => {
-            setActiveArticle(null);
-            if (onAskAbout) onAskAbout(prompt);
-            else onPreviewUrl(activeArticle.title, activeArticle.url);
-          }}
-        />
-      </Suspense>
-    );
-  }
-
   return (
-    <motion.div
-      key="page-work"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 sm:px-8 sm:pb-28 sm:pt-8"
-    >
+    <LayoutGroup id="work-writing-morph">
+      <AnimatePresence mode="wait">
+        {tab === 'writing' && activeArticle ? (
+          <motion.div
+            key="work-article-reader"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Suspense fallback={<WidgetFallback minHeight="min-h-[60vh]" />}>
+              <ArticleReader
+                article={activeArticle}
+                allArticles={articles}
+                lang={lang}
+                onBack={() => setActiveArticle(null)}
+                onSelectArticle={(next) => setActiveArticle(next)}
+                onAskAbout={(prompt) => {
+                  setActiveArticle(null);
+                  if (onAskAbout) onAskAbout(prompt);
+                  else onPreviewUrl(activeArticle.title, activeArticle.url);
+                }}
+              />
+            </Suspense>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="page-work"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.24 }}
+            className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 sm:px-8 sm:pb-28 sm:pt-8"
+          >
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <SpringTabs
           layoutId="work-spring-tabs"
@@ -751,7 +760,10 @@ export const WorkPage: React.FC<{
           </AnimatePresence>
         </div>
       )}
-    </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </LayoutGroup>
   );
 };
 

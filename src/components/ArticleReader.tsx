@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Sparkles,
   X,
@@ -130,6 +132,7 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
   const [activeToc, setActiveToc] = useState<string>('');
   const [zoomImg, setZoomImg] = useState<{ src: string; alt: string } | null>(null);
   const [coverSrc, setCoverSrc] = useState<string>(() => resolveCover(article.cover));
+  const [slideDir, setSlideDir] = useState<1 | -1 | 0>(0);
 
   const proseRef = useRef<HTMLDivElement | null>(null);
 
@@ -213,22 +216,33 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
     };
   }, [loaded]);
 
-  // ESC closes lightbox first, otherwise returns to Writing list
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (zoomImg) setZoomImg(null);
-        else onBack();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [zoomImg, onBack]);
-
   const currentIdx = allArticles.findIndex((a) => a.id === article.id || a.url === article.url);
   const prevArticle = currentIdx > 0 ? allArticles[currentIdx - 1] : null;
   const nextArticle =
     currentIdx >= 0 && currentIdx < allArticles.length - 1 ? allArticles[currentIdx + 1] : null;
+
+  const navigateArticle = (target: ArticleItem, dir: 1 | -1) => {
+    setSlideDir(dir);
+    onSelectArticle(target);
+  };
+
+  // ESC closes lightbox first, otherwise returns to Writing list; Left/Right arrows slide prev/next article
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Escape') {
+        if (zoomImg) setZoomImg(null);
+        else onBack();
+      } else if (e.key === 'ArrowLeft' && !zoomImg && prevArticle) {
+        navigateArticle(prevArticle, -1);
+      } else if (e.key === 'ArrowRight' && !zoomImg && nextArticle) {
+        navigateArticle(nextArticle, 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomImg, onBack, prevArticle, nextArticle]);
 
   const displayTitle = loaded?.title || article.title;
   const displaySubtitle = loaded?.subtitle || article.summary || '';
@@ -273,16 +287,44 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
         />
       </div>
 
-      {/* Top Reader Utility Bar */}
+      {/* Top Reader Utility Bar + Compact Article Card Slider */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>{copy.back}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{copy.back}</span>
+          </button>
+
+          {allArticles.length > 1 && currentIdx >= 0 && (
+            <div className="font-mono-ui hidden items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-[10.5px] text-[var(--text-3)] sm:inline-flex">
+              <button
+                type="button"
+                disabled={!prevArticle}
+                onClick={() => prevArticle && navigateArticle(prevArticle, -1)}
+                title={copy.prev}
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-1 tabular-nums text-[var(--text-2)]">
+                {String(currentIdx + 1).padStart(2, '0')} / {String(allArticles.length).padStart(2, '0')}
+              </span>
+              <button
+                type="button"
+                disabled={!nextArticle}
+                onClick={() => nextArticle && navigateArticle(nextArticle, 1)}
+                title={copy.next}
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--text-2)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-2">
           <button
@@ -306,47 +348,68 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
         </div>
       </div>
 
-      {/* Main 2-Column Editorial Layout: Wide Native Prose + Sticky Desktop TOC */}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_212px] lg:items-start lg:gap-10">
-        <article className="min-w-0">
-          {/* Editorial Meta & Headline */}
-          <header className="space-y-4">
-            <div className="font-mono-ui flex flex-wrap items-center gap-2.5 text-[11px] text-[var(--text-3)]">
-              <span className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-2)]">
-                {displayCategory}
-              </span>
-              <span>{displayDate}</span>
-              {loaded?.readMinutes ? (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {copy.readTime(loaded.readMinutes)}
+      {/* Main 2-Column Editorial Layout with Directional Card-Deck Slide & Shared Cover Morph */}
+      <AnimatePresence mode="wait" custom={slideDir}>
+        <motion.div
+          key={article.id}
+          custom={slideDir}
+          initial={
+            slideDir === 0
+              ? { opacity: 0, y: 16, scale: 0.99 }
+              : { opacity: 0, x: slideDir * 52, filter: 'blur(3px)' }
+          }
+          animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
+          exit={
+            slideDir === 0
+              ? { opacity: 0, y: -10 }
+              : { opacity: 0, x: slideDir * -40, filter: 'blur(2px)' }
+          }
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="lg:grid lg:grid-cols-[minmax(0,1fr)_212px] lg:items-start lg:gap-10"
+        >
+          <article className="min-w-0">
+            {/* Editorial Meta & Headline */}
+            <header className="space-y-4">
+              <div className="font-mono-ui flex flex-wrap items-center gap-2.5 text-[11px] text-[var(--text-3)]">
+                <span className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-2)]">
+                  {displayCategory}
                 </span>
-              ) : null}
-            </div>
+                <span>{displayDate}</span>
+                {loaded?.readMinutes ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {copy.readTime(loaded.readMinutes)}
+                  </span>
+                ) : null}
+              </div>
 
-            <h1 className="text-2xl font-bold leading-[1.28] tracking-[-0.02em] text-[var(--text)] sm:text-[32px]">
-              {displayTitle}
-            </h1>
+              <h1 className="text-2xl font-bold leading-[1.28] tracking-[-0.02em] text-[var(--text)] sm:text-[32px]">
+                {displayTitle}
+              </h1>
 
-            {displaySubtitle && (
-              <p className="border-l-2 border-[var(--border-strong)] pl-3.5 text-sm leading-relaxed text-[var(--text-2)] sm:text-[15px]">
-                {displaySubtitle}
-              </p>
-            )}
+              {displaySubtitle && (
+                <p className="border-l-2 border-[var(--border-strong)] pl-3.5 text-sm leading-relaxed text-[var(--text-2)] sm:text-[15px]">
+                  {displaySubtitle}
+                </p>
+              )}
 
-            {/* Full-Bleed Crisp Cover Banner */}
-            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]">
-              <img
-                src={coverSrc}
-                alt={displayTitle}
-                onError={() => {
-                  if (coverSrc !== DEFAULT_COVER) setCoverSrc(DEFAULT_COVER);
-                }}
-                onClick={() => setZoomImg({ src: coverSrc, alt: displayTitle })}
-                className="aspect-[16/9] max-h-[380px] w-full cursor-zoom-in object-cover"
-              />
-            </div>
-          </header>
+              {/* Full-Bleed Crisp Cover Banner (shared layoutId morphs smoothly from Writing card!) */}
+              <motion.div
+                layoutId={`article-cover-${article.id}`}
+                transition={{ type: 'spring', stiffness: 310, damping: 32 }}
+                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]"
+              >
+                <img
+                  src={coverSrc}
+                  alt={displayTitle}
+                  onError={() => {
+                    if (coverSrc !== DEFAULT_COVER) setCoverSrc(DEFAULT_COVER);
+                  }}
+                  onClick={() => setZoomImg({ src: coverSrc, alt: displayTitle })}
+                  className="aspect-[16/9] max-h-[380px] w-full cursor-zoom-in object-cover"
+                />
+              </motion.div>
+            </header>
 
           {/* Native Article Body */}
           <div className="mt-8">
@@ -396,7 +459,7 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
               {prevArticle ? (
                 <button
                   type="button"
-                  onClick={() => onSelectArticle(prevArticle)}
+                  onClick={() => navigateArticle(prevArticle, -1)}
                   className="kui-panel kui-panel-interactive group flex cursor-pointer flex-col items-start gap-1 rounded-2xl p-4 text-left"
                 >
                   <span className="font-mono-ui inline-flex items-center gap-1 text-[10.5px] text-[var(--text-3)]">
@@ -414,7 +477,7 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
               {nextArticle && (
                 <button
                   type="button"
-                  onClick={() => onSelectArticle(nextArticle)}
+                  onClick={() => navigateArticle(nextArticle, 1)}
                   className="kui-panel kui-panel-interactive group flex cursor-pointer flex-col items-end gap-1 rounded-2xl p-4 text-right"
                 >
                   <span className="font-mono-ui inline-flex items-center gap-1 text-[10.5px] text-[var(--text-3)]">
@@ -460,7 +523,8 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
             </ul>
           </aside>
         )}
-      </div>
+        </motion.div>
+      </AnimatePresence>
 
       {/* Click-to-Zoom Image Lightbox */}
       <AnimatePresence>

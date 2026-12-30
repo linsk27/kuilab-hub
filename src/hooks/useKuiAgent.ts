@@ -87,10 +87,10 @@ export function useKuiAgent(
       try {
         const history = turnsRef.current
           .filter((t) => !t.isStreaming && t.tokens.length > 0)
-          .slice(-4)
+          .slice(-8)
           .flatMap((t) => [
             { role: 'user', content: t.prompt },
-            { role: 'assistant', content: t.tokens.join('') },
+            { role: 'assistant', content: t.tokens.join('').slice(0, 1400) },
           ]);
 
         const resp = await fetch('/api/agent', {
