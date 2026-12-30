@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Maximize2, Sparkles, X } from 'lucide-react';
-import { createPortal } from 'react-dom';
+import { Sparkles } from 'lucide-react';
 import type { LangCode } from '../../types/kui';
 import { sfx } from '../../utils/sfx';
 import type { Xiaokui3DAction, Xiaokui3DPose } from './Xiaokui3DModel';
@@ -22,10 +21,6 @@ const COPY: Record<
   {
     quips: Record<Xiaokui3DAction, string>;
     ariaLabel: string;
-    inspectTitle: string;
-    modalHint: string;
-    sitTab: string;
-    talkTab: string;
   }
 > = {
   zh: {
@@ -36,10 +31,6 @@ const COPY: Record<
       sitBack: '挂掉电话乖乖坐回输入框啦，随时待命～',
     },
     ariaLabel: '和 3D 骨骼动画小葵互动（点击切接电话/坐姿，拖拽 360° 旋转）',
-    inspectTitle: '打开 360° 3D 展柜',
-    modalHint: '按住 360° 拖拽欣赏 · 点击切换骨骼动作 · ESC 退出',
-    sitTab: '坐姿待机',
-    talkTab: '接听电话',
   },
   en: {
     quips: {
@@ -49,10 +40,6 @@ const COPY: Record<
       sitBack: 'Hanging up and sitting right back on the bar~',
     },
     ariaLabel: 'Interact with 3D rigged Kui-chan (click to toggle animations, drag 360°)',
-    inspectTitle: 'Open 360° 3D Studio',
-    modalHint: 'Drag 360° to orbit · Click to switch animation · ESC to close',
-    sitTab: 'Sitting',
-    talkTab: 'On Phone',
   },
   ja: {
     quips: {
@@ -62,10 +49,6 @@ const COPY: Record<
       sitBack: '電話を切って入力バーに戻って座るね～',
     },
     ariaLabel: '3D 小葵と遊ぶ（クリックでアニメ切替・ドラッグで 360° 回転）',
-    inspectTitle: '360° 3D スタジオを開く',
-    modalHint: 'ドラッグで 360° 回転・クリックでアニメ切替・ESC で閉じる',
-    sitTab: '座り待機',
-    talkTab: '通話中',
   },
   fr: {
     quips: {
@@ -75,10 +58,6 @@ const COPY: Record<
       sitBack: 'Je raccroche et je me rassieds sagement sur la barre~',
     },
     ariaLabel: 'Interagir avec Kui-chan 3D (cliquer pour animer, glisser à 360°)',
-    inspectTitle: 'Ouvrir le studio 3D 360°',
-    modalHint: 'Glisser à 360° · Cliquer pour changer d’animation · Échap pour fermer',
-    sitTab: 'Assise',
-    talkTab: 'Au téléphone',
   },
 };
 
@@ -107,9 +86,6 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
   const [action, setAction] = useState<Xiaokui3DAction>('idle');
   const [actionTick, setActionTick] = useState(0);
   const [bubbleText, setBubbleText] = useState('');
-  const [showcaseOpen, setShowcaseOpen] = useState(false);
-  const [modalPose, setModalPose] = useState<Xiaokui3DPose>('sit');
-  const [modalTick, setModalTick] = useState(0);
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
@@ -127,15 +103,6 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
       if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!showcaseOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowcaseOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showcaseOpen]);
 
   const handleModelClick = () => {
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
@@ -184,163 +151,70 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
       : 'bottom-[calc(100%-16px)] right-[38px] sm:bottom-[calc(100%-20px)] sm:right-[42px]';
 
   return (
-    <>
+    <div
+      className={`pointer-events-none absolute z-20 transition-[bottom,right] duration-500 ease-out ${offsetClass}`}
+    >
+      {/* Ephemeral Whisper Speech Bubble (auto-fades cleanly) */}
+      <AnimatePresence>
+        {bubbleText && (
+          <motion.div
+            key={`quip-${actionTick}`}
+            initial={{ opacity: 0, y: 6, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute bottom-[calc(100%-10px)] right-0 w-52 rounded-2xl rounded-br-sm border border-[var(--border-strong)] bg-[var(--surface-solid)]/94 px-3 py-2 shadow-md backdrop-blur-md sm:left-14 sm:right-auto sm:w-64 sm:rounded-bl-sm sm:rounded-br-2xl"
+          >
+            <p className="text-[11.5px] leading-relaxed text-[var(--text)]">{bubbleText}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Interactive Rigged 3D Xiaokui */}
       <div
-        className={`pointer-events-none absolute z-20 transition-[bottom,right] duration-500 ease-out ${offsetClass}`}
+        className="pointer-events-auto relative"
+        data-cursor="3D · POKE"
+        aria-label={pack.ariaLabel}
       >
-        {/* Ephemeral Whisper Speech Bubble (auto-fades cleanly) */}
+        {/* Radial Golden Starlight Burst on Click */}
         <AnimatePresence>
-          {bubbleText && (
-            <motion.div
-              key={`quip-${actionTick}`}
-              initial={{ opacity: 0, y: 6, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.96 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none absolute bottom-[calc(100%-10px)] right-0 w-52 rounded-2xl rounded-br-sm border border-[var(--border-strong)] bg-[var(--surface-solid)]/94 px-3 py-2 shadow-md backdrop-blur-md sm:left-14 sm:right-auto sm:w-64 sm:rounded-bl-sm sm:rounded-br-2xl"
+          {actionTick > 0 && (
+            <div
+              key={`burst-${actionTick}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 z-30"
             >
-              <p className="text-[11.5px] leading-relaxed text-[var(--text)]">{bubbleText}</p>
-            </motion.div>
+              {BURST_ANGLES.map((p, idx) => (
+                <motion.span
+                  key={idx}
+                  initial={{ x: 0, y: 0, opacity: 1, scale: 0.4 }}
+                  animate={{ x: p.x, y: p.y, opacity: 0, scale: p.s * 1.15 }}
+                  transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute text-amber-400"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </motion.span>
+              ))}
+            </div>
           )}
         </AnimatePresence>
 
-        {/* Interactive Rigged 3D Xiaokui */}
-        <div
-          className="group pointer-events-auto relative"
-          data-cursor="3D · POKE"
-          aria-label={pack.ariaLabel}
+        <Suspense
+          fallback={
+            <div style={{ width: `${w}px`, height: `${h}px` }} aria-hidden="true" />
+          }
         >
-          {/* Hover Expand Button for Full 360° Studio View */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              sfx.tick(740, 0.024);
-              setModalPose(pose);
-              setShowcaseOpen(true);
-            }}
-            title={pack.inspectTitle}
-            aria-label={pack.inspectTitle}
-            className="absolute right-3 top-4 z-30 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-solid)]/90 text-[var(--text-2)] opacity-0 shadow-xs backdrop-blur-md transition-opacity duration-200 group-hover:opacity-100 hover:text-[var(--text)]"
-          >
-            <Maximize2 className="h-3 w-3" />
-          </button>
-
-          {/* Radial Golden Starlight Burst on Click */}
-          <AnimatePresence>
-            {actionTick > 0 && (
-              <div
-                key={`burst-${actionTick}`}
-                aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 z-30"
-              >
-                {BURST_ANGLES.map((p, idx) => (
-                  <motion.span
-                    key={idx}
-                    initial={{ x: 0, y: 0, opacity: 1, scale: 0.4 }}
-                    animate={{ x: p.x, y: p.y, opacity: 0, scale: p.s * 1.15 }}
-                    transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute text-amber-400"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                  </motion.span>
-                ))}
-              </div>
-            )}
-          </AnimatePresence>
-
-          <Suspense
-            fallback={
-              <div style={{ width: `${w}px`, height: `${h}px` }} aria-hidden="true" />
-            }
-          >
-            <Xiaokui3DModel
-              pose={pose}
-              action={action}
-              actionTick={actionTick}
-              width={w}
-              height={h}
-              attentive={attentive}
-              onClickModel={handleModelClick}
-            />
-          </Suspense>
-        </div>
+          <Xiaokui3DModel
+            pose={pose}
+            action={action}
+            actionTick={actionTick}
+            width={w}
+            height={h}
+            attentive={attentive}
+            onClickModel={handleModelClick}
+          />
+        </Suspense>
       </div>
-
-      {/* Full-Size 360° 3D Studio Showcase Modal */}
-      {showcaseOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            onClick={() => setShowcaseOpen(false)}
-            className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="kui-panel relative flex flex-col items-center overflow-hidden rounded-3xl border border-[var(--border-strong)] bg-[var(--surface-solid)]/95 p-5 shadow-2xl"
-            >
-              <div className="mb-2 flex w-full items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-amber-400" />
-                  <span className="font-mono-ui text-xs font-semibold tracking-[0.14em] text-[var(--text)]">
-                    KUI-CHAN · 3D STUDIO
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg)]/80 p-0.5">
-                    {(['sit', 'talk'] as Xiaokui3DPose[]).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => {
-                          sfx.tick(720, 0.022);
-                          setModalPose(p);
-                        }}
-                        className={`font-mono-ui cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] transition ${
-                          modalPose === p
-                            ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                            : 'text-[var(--text-3)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {p === 'sit' ? pack.sitTab : pack.talkTab}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowcaseOpen(false)}
-                    aria-label="Close"
-                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              <Suspense fallback={<div className="h-[420px] w-[340px]" />}>
-                <Xiaokui3DModel
-                  pose={modalPose}
-                  action={modalPose === 'talk' ? 'talkCall' : 'idle'}
-                  actionTick={modalTick}
-                  width={isMobile ? 290 : 360}
-                  height={isMobile ? 360 : 440}
-                  attentive
-                  onClickModel={() => {
-                    sfx.tick(820, 0.024);
-                    setModalPose((prev) => (prev === 'sit' ? 'talk' : 'sit'));
-                    setModalTick((n) => n + 1);
-                  }}
-                />
-              </Suspense>
-
-              <p className="font-mono-ui mt-1 text-center text-[10px] tracking-[0.06em] text-[var(--text-3)]">
-                {pack.modalHint}
-              </p>
-            </div>
-          </div>,
-          document.body
-        )}
-    </>
+    </div>
   );
 };
