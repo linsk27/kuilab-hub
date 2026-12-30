@@ -18,7 +18,7 @@ interface Xiaokui3DModelProps {
   className?: string;
 }
 
-const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=2';
+const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=3';
 
 /**
  * Real Skeletal-Rigged Three.js PBR 3D Xiaokui Companion.
@@ -177,11 +177,18 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     const loader = new GLTFLoader();
     let retryTimer = 0;
+    // Non-blocking slow-network safety: if 3D GLB takes > 4.5s on mobile 4G, reveal crisp 2D fallback
+    // while keeping 3D download alive so 3D smoothly swaps in the instant it finishes!
+    const slowNetTimer = window.setTimeout(() => {
+      if (!disposed) setFallback2D(true);
+    }, 4500);
+
     const loadRiggedModel = (attempt: number) => {
       loader.load(
         attempt === 0 ? RIGGED_MODEL_URL : `${RIGGED_MODEL_URL}&r=${attempt}`,
         (gltf) => {
           if (disposed) return;
+          window.clearTimeout(slowNetTimer);
           const model = gltf.scene;
 
           // Model is already 1.70m tall, Y-up, facing +Z. Scale slightly to fill frame cleanly.
@@ -457,6 +464,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     return () => {
       disposed = true;
+      window.clearTimeout(slowNetTimer);
       window.clearTimeout(retryTimer);
       window.cancelAnimationFrame(rafId);
       dom.removeEventListener('webglcontextlost', onContextLost);
@@ -473,24 +481,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     };
   }, [width, height]);
 
-  if (fallback2D) {
-    return (
-      <button
-        type="button"
-        onClick={() => stateRef.current.onClickModel?.()}
-        style={{ width: `${width}px`, height: `${height}px` }}
-        className={`relative flex cursor-pointer items-end justify-center select-none ${className}`}
-      >
-        <img
-          src={xiaokuiFallbackImg}
-          alt="Xiaokui"
-          className="h-[78%] w-auto object-contain drop-shadow-sm"
-          draggable={false}
-        />
-      </button>
-    );
-  }
-
   return (
     <div
       style={{ width: `${width}px`, height: `${height}px` }}
@@ -502,7 +492,21 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {!loaded && (
+      {!loaded && fallback2D && (
+        <button
+          type="button"
+          onClick={() => stateRef.current.onClickModel?.()}
+          className="absolute inset-0 flex cursor-pointer items-end justify-center pb-5"
+        >
+          <img
+            src={xiaokuiFallbackImg}
+            alt="Xiaokui"
+            className="h-[74%] w-auto object-contain drop-shadow-sm"
+            draggable={false}
+          />
+        </button>
+      )}
+      {!loaded && !fallback2D && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-[44%] flex justify-center"
