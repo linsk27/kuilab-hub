@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import xiaokuiFallbackImg from '../../assets/xiaokui-cutout.png?inline';
 
 export type Xiaokui3DPose = 'sit' | 'talk';
 export type Xiaokui3DAction = 'idle' | 'talkCall' | 'talkGossip' | 'sitBack';
@@ -18,7 +17,7 @@ interface Xiaokui3DModelProps {
   className?: string;
 }
 
-const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=3';
+const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=4';
 
 /**
  * Real Skeletal-Rigged Three.js PBR 3D Xiaokui Companion.
@@ -39,7 +38,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [fallback2D, setFallback2D] = useState(false);
 
   const stateRef = useRef({
     pose,
@@ -62,12 +60,11 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isCompactMobile,
         alpha: true,
         powerPreference: isCompactMobile ? 'default' : 'high-performance',
       });
     } catch {
-      setFallback2D(true);
       return;
     }
 
@@ -178,18 +175,12 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     const loader = new GLTFLoader();
     let retryTimer = 0;
-    // Non-blocking slow-network safety: if 3D GLB takes > 4.5s on mobile 4G, reveal crisp 2D fallback
-    // while keeping 3D download alive so 3D smoothly swaps in the instant it finishes!
-    const slowNetTimer = window.setTimeout(() => {
-      if (!disposed) setFallback2D(true);
-    }, 4500);
 
     const loadRiggedModel = (attempt: number) => {
       loader.load(
         attempt === 0 ? RIGGED_MODEL_URL : `${RIGGED_MODEL_URL}&r=${attempt}`,
         (gltf) => {
           if (disposed) return;
-          window.clearTimeout(slowNetTimer);
           const model = gltf.scene;
 
           // Model is already 1.70m tall, Y-up, facing +Z. Scale slightly to fill frame cleanly.
@@ -248,19 +239,16 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
           loadedRoot = model;
           pivot.add(model);
-          setFallback2D(false);
           setLoaded(true);
         },
         undefined,
         (err) => {
           if (disposed) return;
           console.error(`Xiaokui 3D rigged GLB load error (attempt ${attempt + 1}):`, err);
-          if (attempt < 2) {
+          if (attempt < 4) {
             retryTimer = window.setTimeout(() => {
               if (!disposed) loadRiggedModel(attempt + 1);
-            }, 900);
-          } else {
-            setFallback2D(true);
+            }, 900 * (attempt + 1));
           }
         }
       );
@@ -330,7 +318,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
-      if (!disposed) setFallback2D(true);
     };
 
     const dom = renderer.domElement;
@@ -466,7 +453,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     return () => {
       disposed = true;
-      window.clearTimeout(slowNetTimer);
       window.clearTimeout(retryTimer);
       window.cancelAnimationFrame(rafId);
       dom.removeEventListener('webglcontextlost', onContextLost);
@@ -494,21 +480,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {!loaded && fallback2D && (
-        <button
-          type="button"
-          onClick={() => stateRef.current.onClickModel?.()}
-          className="absolute inset-0 flex cursor-pointer items-end justify-center pb-5"
-        >
-          <img
-            src={xiaokuiFallbackImg}
-            alt="Xiaokui"
-            className="h-[74%] w-auto object-contain drop-shadow-sm"
-            draggable={false}
-          />
-        </button>
-      )}
-      {!loaded && !fallback2D && (
+      {!loaded && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-[44%] flex justify-center"
