@@ -16,15 +16,14 @@ import {
 import { PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, LangCode, PageRoute, ProjectItem, ThemeMode } from '../types/kui';
+import { sfx } from '../utils/sfx';
+import { ArticleReader } from './ArticleReader';
 import { ErrorBoundary } from './ErrorBoundary';
 import { InteractiveTiltCard } from './ui/InteractiveTiltCard';
 import { MagneticScrollRuler } from './ui/MagneticScrollRuler';
 import { SpringTabs } from './ui/SpringTabs';
 import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
-const ArticleReader = lazy(() =>
-  import('./ArticleReader').then((m) => ({ default: m.ArticleReader }))
-);
 const GithubTelemetryWidget = lazy(() =>
   import('./LabWidgets').then((m) => ({ default: m.GithubTelemetryWidget }))
 );
@@ -190,8 +189,8 @@ const ArticleCover: React.FC<{
 
   return (
     <motion.div
-      layoutId={variant !== 'list' ? `article-cover-${article.id}` : undefined}
-      transition={{ type: 'spring', stiffness: 310, damping: 32 }}
+      layoutId={`article-cover-${article.id}`}
+      transition={{ type: 'spring', stiffness: 280, damping: 29, mass: 0.85 }}
       className={`relative overflow-hidden bg-[var(--surface-solid)] ${sizeClass}`}
     >
       {/* Cute 2D Xiaokui Live Sketching Placeholder while image downloads */}
@@ -322,41 +321,35 @@ export const WorkPage: React.FC<{
     [articleCat, articles]
   );
 
+  const openArticle = (article: ArticleItem) => {
+    sfx.tick(720, 0.024);
+    setActiveArticle(article);
+  };
+
   return (
     <LayoutGroup id="work-writing-morph">
-      <AnimatePresence mode="wait">
-        {tab === 'writing' && activeArticle ? (
-          <motion.div
-            key="work-article-reader"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <Suspense fallback={<WidgetFallback minHeight="min-h-[60vh]" />}>
-              <ArticleReader
-                article={activeArticle}
-                allArticles={articles}
-                lang={lang}
-                onBack={() => setActiveArticle(null)}
-                onSelectArticle={(next) => setActiveArticle(next)}
-                onAskAbout={(prompt) => {
-                  setActiveArticle(null);
-                  if (onAskAbout) onAskAbout(prompt);
-                  else onPreviewUrl(activeArticle.title, activeArticle.url);
-                }}
-              />
-            </Suspense>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="page-work"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.24 }}
-            className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 sm:px-8 sm:pb-28 sm:pt-8"
-          >
+      {tab === 'writing' && activeArticle ? (
+        <ArticleReader
+          article={activeArticle}
+          allArticles={articles}
+          lang={lang}
+          onBack={() => setActiveArticle(null)}
+          onSelectArticle={(next) => setActiveArticle(next)}
+          onAskAbout={(prompt) => {
+            setActiveArticle(null);
+            if (onAskAbout) onAskAbout(prompt);
+            else onPreviewUrl(activeArticle.title, activeArticle.url);
+          }}
+        />
+      ) : (
+        <motion.div
+          key="page-work"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.24 }}
+          className="mx-auto w-full max-w-5xl px-4 pb-36 pt-5 sm:px-8 sm:pb-28 sm:pt-8"
+        >
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <SpringTabs
           layoutId="work-spring-tabs"
@@ -621,7 +614,7 @@ export const WorkPage: React.FC<{
                       key={article.id}
                       index={idx}
                       tiltMax={2.2}
-                      onClick={() => setActiveArticle(article)}
+                      onClick={() => openArticle(article)}
                       className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:h-[268px] md:grid-cols-12"
                     >
                       <div
@@ -653,9 +646,13 @@ export const WorkPage: React.FC<{
                             <span>{article.date}</span>
                           </div>
 
-                          <h2 className="line-clamp-2 text-base font-semibold leading-snug tracking-tight text-[var(--text)] sm:text-[17px]">
+                          <motion.h2
+                            layoutId={`article-title-${article.id}`}
+                            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                            className="line-clamp-2 text-base font-semibold leading-snug tracking-tight text-[var(--text)] sm:text-[17px]"
+                          >
                             {article.title}
-                          </h2>
+                          </motion.h2>
 
                           {article.summary && (
                             <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
@@ -701,7 +698,7 @@ export const WorkPage: React.FC<{
                     key={article.id}
                     index={idx}
                     tiltMax={3.4}
-                    onClick={() => setActiveArticle(article)}
+                    onClick={() => openArticle(article)}
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
                   >
                     <ArticleCover article={article} index={idx} lang={lang} variant="grid" />
@@ -713,9 +710,13 @@ export const WorkPage: React.FC<{
                           <span>{article.date}</span>
                         </div>
 
-                        <h3 className="line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-tight text-[var(--text)]">
+                        <motion.h3
+                          layoutId={`article-title-${article.id}`}
+                          transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                          className="line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-tight text-[var(--text)]"
+                        >
                           {article.title}
-                        </h3>
+                        </motion.h3>
 
                         {article.summary && (
                           <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-3)]">
@@ -745,7 +746,7 @@ export const WorkPage: React.FC<{
               </motion.div>
             )}
 
-            {/* Layout 3: Compact Thumbnail Stream List */}
+            {/* Layout 3: Sculpted Micro-Elevated Editorial Index List (with shared-element cover & title morph!) */}
             {writingLayout === 'list' && (
               <motion.div
                 key={`writing-list-${articleCat}`}
@@ -753,30 +754,56 @@ export const WorkPage: React.FC<{
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.22 }}
-                className="kui-panel divide-y divide-[var(--border)] overflow-hidden rounded-2xl"
+                className="space-y-2.5"
               >
                 {visibleArticles.map((article, idx) => (
                   <motion.article
                     key={article.id}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.24, delay: Math.min(idx * 0.03, 0.2) }}
-                    onClick={() => setActiveArticle(article)}
-                    className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
+                    initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
+                    whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    viewport={{ once: true, amount: 0.1 }}
+                    whileHover={{ x: 4 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.26,
+                      delay: Math.min(idx * 0.03, 0.2),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    onPointerMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
+                      e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
+                    }}
+                    onClick={() => openArticle(article)}
+                    className="kui-panel kui-panel-interactive kui-spotlight-card group relative flex cursor-pointer items-center gap-3.5 overflow-hidden rounded-2xl px-3.5 py-3 sm:gap-4 sm:px-4 sm:py-3.5"
                   >
+                    {/* Subtle Left Edge Hover Sweep Indicator */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-3 left-0 top-3 w-[3px] origin-center scale-y-0 rounded-r-full bg-[var(--text)] transition-transform duration-200 ease-out group-hover:scale-y-100"
+                    />
+
                     <ArticleCover article={article} index={idx} lang={lang} variant="list" />
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="font-mono-ui flex items-center gap-2 text-[10.5px] text-[var(--text-3)]">
-                        <span>{String(idx + 1).padStart(2, '0')}</span>
-                        <span className="rounded border border-[var(--border)] px-1.5 py-0.2 text-[9.5px] text-[var(--text-2)]">
+                        <span className="font-semibold text-[var(--text-2)]">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="rounded-md border border-[var(--border)] bg-[var(--bg)]/60 px-1.5 py-0.5 text-[9.5px] text-[var(--text-2)]">
                           {article.category}
                         </span>
                         <span>{article.date}</span>
                       </div>
-                      <h3 className="truncate text-sm font-semibold text-[var(--text)] sm:text-[15px]">
+
+                      <motion.h3
+                        layoutId={`article-title-${article.id}`}
+                        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                        className="truncate text-sm font-semibold tracking-tight text-[var(--text)] sm:text-[15.5px]"
+                      >
                         {article.title}
-                      </h3>
+                      </motion.h3>
+
                       {article.summary && (
                         <p className="hidden truncate text-xs text-[var(--text-3)] sm:block">
                           {article.summary}
@@ -784,16 +811,21 @@ export const WorkPage: React.FC<{
                       )}
                     </div>
 
-                    <a
-                      href={article.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      title={t.header.openOriginal}
-                      className="shrink-0 rounded-lg border border-transparent p-1.5 text-[var(--text-3)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:border-[var(--border)] group-hover:text-[var(--text)]"
-                    >
-                      <ArrowUpRight className="h-4 w-4" />
-                    </a>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono-ui hidden translate-x-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)] px-2.5 py-1 text-[10.5px] text-[var(--text-2)] opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 md:inline-flex">
+                        {t.workTabs.previewHere}
+                      </span>
+                      <a
+                        href={article.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={t.header.openOriginal}
+                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[var(--text-3)] transition group-hover:border-[var(--border)] group-hover:bg-[var(--bg)]/60 group-hover:text-[var(--text)]"
+                      >
+                        <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </a>
+                    </div>
                   </motion.article>
                 ))}
               </motion.div>
@@ -801,9 +833,8 @@ export const WorkPage: React.FC<{
           </AnimatePresence>
         </div>
       )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </motion.div>
+      )}
     </LayoutGroup>
   );
 };

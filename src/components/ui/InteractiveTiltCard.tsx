@@ -61,6 +61,7 @@ export const InteractiveTiltCard: React.FC<InteractiveTiltCardProps> = ({
       layoutId={layoutId}
       initial={{ opacity: 0, y: 14, filter: 'blur(3px)' }}
       whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      whileTap={{ scale: 0.988 }}
       viewport={{ once: true, amount: 0.08 }}
       transition={{
         duration: 0.34,

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ArticleItem, LangCode } from '../types/kui';
+import { sfx } from '../utils/sfx';
 import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
 interface TocItem {
@@ -275,6 +276,7 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
     currentIdx >= 0 && currentIdx < allArticles.length - 1 ? allArticles[currentIdx + 1] : null;
 
   const navigateArticle = (target: ArticleItem, dir: 1 | -1) => {
+    sfx.tick(dir > 0 ? 740 : 620, 0.022);
     setSlideDir(dir);
     onSelectArticle(target);
   };
@@ -341,11 +343,19 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
       </div>
 
       {/* Top Reader Utility Bar + Compact Article Card Slider */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5">
+      <motion.div
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3.5"
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onBack}
+            onClick={() => {
+              sfx.tick(560, 0.022);
+              onBack();
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -399,7 +409,7 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
             <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
         </div>
-      </div>
+      </motion.div>
 
       {/* Main 2-Column Editorial Layout with Directional Card-Deck Slide & Shared Cover Morph */}
       <AnimatePresence mode="wait" custom={slideDir}>
@@ -408,14 +418,14 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
           custom={slideDir}
           initial={
             slideDir === 0
-              ? { opacity: 0, y: 16, scale: 0.99 }
-              : { opacity: 0, x: slideDir * 52, filter: 'blur(3px)' }
+              ? { opacity: 0.92 }
+              : { opacity: 0, x: slideDir * 56, filter: 'blur(3px)' }
           }
           animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
           exit={
             slideDir === 0
-              ? { opacity: 0, y: -10 }
-              : { opacity: 0, x: slideDir * -40, filter: 'blur(2px)' }
+              ? { opacity: 0 }
+              : { opacity: 0, x: slideDir * -42, filter: 'blur(2px)' }
           }
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           className="lg:grid lg:grid-cols-[minmax(0,1fr)_212px] lg:items-start lg:gap-10"
@@ -423,7 +433,12 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
           <article className="min-w-0">
             {/* Editorial Meta & Headline */}
             <header className="space-y-4">
-              <div className="font-mono-ui flex flex-wrap items-center gap-2.5 text-[11px] text-[var(--text-3)]">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, delay: 0.04 }}
+                className="font-mono-ui flex flex-wrap items-center gap-2.5 text-[11px] text-[var(--text-3)]"
+              >
                 <span className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-2)]">
                   {displayCategory}
                 </span>
@@ -434,23 +449,32 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
                     {copy.readTime(loaded.readMinutes)}
                   </span>
                 ) : null}
-              </div>
+              </motion.div>
 
-              <h1 className="text-2xl font-bold leading-[1.28] tracking-[-0.02em] text-[var(--text)] sm:text-[32px]">
+              <motion.h1
+                layoutId={slideDir === 0 ? `article-title-${article.id}` : undefined}
+                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                className="text-2xl font-bold leading-[1.28] tracking-[-0.02em] text-[var(--text)] sm:text-[32px]"
+              >
                 {displayTitle}
-              </h1>
+              </motion.h1>
 
               {displaySubtitle && (
-                <p className="border-l-2 border-[var(--border-strong)] pl-3.5 text-sm leading-relaxed text-[var(--text-2)] sm:text-[15px]">
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: 0.08 }}
+                  className="border-l-2 border-[var(--border-strong)] pl-3.5 text-sm leading-relaxed text-[var(--text-2)] sm:text-[15px]"
+                >
                   {displaySubtitle}
-                </p>
+                </motion.p>
               )}
 
-              {/* Full-Bleed Crisp Cover Banner (shared layoutId morphs smoothly from Writing card!) */}
+              {/* Full-Bleed Crisp Cover Banner (shared layoutId morphs smoothly from ANY Writing card!) */}
               <motion.div
-                layoutId={`article-cover-${article.id}`}
-                transition={{ type: 'spring', stiffness: 310, damping: 32 }}
-                className="relative aspect-[16/9] max-h-[380px] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]"
+                layoutId={slideDir === 0 ? `article-cover-${article.id}` : undefined}
+                transition={{ type: 'spring', stiffness: 280, damping: 29, mass: 0.85 }}
+                className="relative aspect-[16/9] max-h-[380px] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)] shadow-lg"
               >
                 {!coverLoaded && (
                   <div className="absolute inset-0 z-10">
