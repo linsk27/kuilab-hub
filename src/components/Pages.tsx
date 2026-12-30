@@ -17,6 +17,7 @@ import { PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, LangCode, PageRoute, ProjectItem, ThemeMode } from '../types/kui';
 import { ErrorBoundary } from './ErrorBoundary';
+import { InteractiveTiltCard } from './ui/InteractiveTiltCard';
 import { MagneticScrollRuler } from './ui/MagneticScrollRuler';
 import { SpringTabs } from './ui/SpringTabs';
 
@@ -156,7 +157,7 @@ const ArticleCover: React.FC<{
 
   const sizeClass =
     variant === 'editorial'
-      ? 'aspect-[16/10] md:aspect-auto md:h-full md:min-h-[248px]'
+      ? 'aspect-[16/10] w-full md:aspect-auto md:h-full'
       : variant === 'list'
         ? 'h-[68px] w-[108px] shrink-0 rounded-xl sm:h-[78px] sm:w-[132px]'
         : 'aspect-[16/10] w-full';
@@ -173,7 +174,7 @@ const ArticleCover: React.FC<{
         onError={() => {
           if (src !== DEFAULT_WRITING_COVER) setSrc(DEFAULT_WRITING_COVER);
         }}
-        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.045]"
       />
       <div
         aria-hidden="true"
@@ -373,17 +374,13 @@ export const WorkPage: React.FC<{
               </Suspense>
             ) : (
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {visible.map((p) => (
-                  <motion.div
+                {visible.map((p, idx) => (
+                  <InteractiveTiltCard
                     key={p.id}
+                    index={idx}
+                    tiltMax={3.4}
                     layoutId={`proj-morph-${p.id}`}
                     onClick={() => setMorphedProject(p)}
-                    onPointerMove={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
-                      e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
-                    }}
-                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col justify-between rounded-2xl p-5"
                   >
                     <div>
@@ -422,7 +419,7 @@ export const WorkPage: React.FC<{
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                     </div>
-                  </motion.div>
+                  </InteractiveTiltCard>
                 ))}
               </div>
             )}
@@ -530,182 +527,203 @@ export const WorkPage: React.FC<{
             />
           </div>
 
-          {/* Layout 1: Alternating Left-Image / Right-Image Editorial Magazine Rows */}
-          {writingLayout === 'editorial' && (
-            <div className="space-y-4">
-              {visibleArticles.map((article, idx) => {
-                const imageRight = idx % 2 === 1;
-                return (
-                  <article
-                    key={article.id}
-                    onClick={() => onPreviewUrl(article.title, article.url)}
-                    onPointerMove={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
-                      e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
-                    }}
-                    className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl transition-transform duration-200 hover:-translate-y-0.5 md:grid-cols-12"
-                  >
-                    <div
-                      className={`md:col-span-6 lg:col-span-7 ${
-                        imageRight ? 'md:order-2' : 'md:order-1'
-                      }`}
+          {/* Animated 3-Layout Writing Stage */}
+          <AnimatePresence mode="wait">
+            {/* Layout 1: Alternating Left-Image / Right-Image Editorial Magazine Rows (Strictly Uniform Desktop Height) */}
+            {writingLayout === 'editorial' && (
+              <motion.div
+                key={`writing-editorial-${articleCat}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-4"
+              >
+                {visibleArticles.map((article, idx) => {
+                  const imageRight = idx % 2 === 1;
+                  return (
+                    <InteractiveTiltCard
+                      key={article.id}
+                      index={idx}
+                      tiltMax={2.2}
+                      onClick={() => onPreviewUrl(article.title, article.url)}
+                      className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:h-[268px] md:grid-cols-12"
                     >
-                      <ArticleCover article={article} index={idx} variant="editorial" />
-                    </div>
+                      <div
+                        className={`overflow-hidden md:col-span-6 md:h-full lg:col-span-7 ${
+                          imageRight ? 'md:order-2' : 'md:order-1'
+                        }`}
+                      >
+                        <ArticleCover article={article} index={idx} variant="editorial" />
+                      </div>
 
-                    <div
-                      className={`flex flex-col justify-between gap-4 p-5 sm:p-6 md:col-span-6 lg:col-span-5 ${
-                        imageRight
-                          ? 'md:order-1 md:border-r md:border-[var(--border)]'
-                          : 'md:order-2 md:border-l md:border-[var(--border)]'
-                      }`}
-                    >
-                      <div className="space-y-2.5">
-                        <div className="font-mono-ui flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="font-semibold text-[var(--text)]">
-                              {String(idx + 1).padStart(2, '0')}
+                      <div
+                        className={`flex min-h-0 flex-col justify-between gap-3 overflow-hidden p-5 sm:p-6 md:col-span-6 md:h-full lg:col-span-5 ${
+                          imageRight
+                            ? 'md:order-1 md:border-r md:border-[var(--border)]'
+                            : 'md:order-2 md:border-l md:border-[var(--border)]'
+                        }`}
+                      >
+                        <div className="min-h-0 space-y-2.5">
+                          <div className="font-mono-ui flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="font-semibold text-[var(--text)]">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="opacity-40">/</span>
+                              <span className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--text-2)]">
+                                {article.category}
+                              </span>
                             </span>
-                            <span className="opacity-40">/</span>
-                            <span className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--text-2)]">
-                              {article.category}
-                            </span>
+                            <span>{article.date}</span>
+                          </div>
+
+                          <h2 className="line-clamp-2 text-base font-semibold leading-snug tracking-tight text-[var(--text)] sm:text-[17px]">
+                            {article.title}
+                          </h2>
+
+                          {article.summary && (
+                            <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
+                              {article.summary}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center justify-between border-t border-[var(--border)] pt-3">
+                          <span className="font-mono-ui text-[11px] text-[var(--text-3)] transition-colors group-hover:text-[var(--text-2)]">
+                            {t.workTabs.readHereHint}
                           </span>
+                          <a
+                            href={article.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                          >
+                            <span>GBlog</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      </div>
+                    </InteractiveTiltCard>
+                  );
+                })}
+              </motion.div>
+            )}
+
+            {/* Layout 2: 3-Column Bento Visual Cover Grid with Spring 3D Tilt & Specular Glare */}
+            {writingLayout === 'grid' && (
+              <motion.div
+                key={`writing-grid-${articleCat}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+                className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {visibleArticles.map((article, idx) => (
+                  <InteractiveTiltCard
+                    key={article.id}
+                    index={idx}
+                    tiltMax={3.4}
+                    onClick={() => onPreviewUrl(article.title, article.url)}
+                    className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
+                  >
+                    <ArticleCover article={article} index={idx} variant="grid" />
+
+                    <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                      <div className="space-y-1.5">
+                        <div className="font-mono-ui flex items-center justify-between text-[10.5px] text-[var(--text-3)]">
+                          <span>{String(idx + 1).padStart(2, '0')}</span>
                           <span>{article.date}</span>
                         </div>
 
-                        <h2 className="text-base font-semibold leading-snug tracking-tight text-[var(--text)] sm:text-lg">
+                        <h3 className="line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-tight text-[var(--text)]">
                           {article.title}
-                        </h2>
+                        </h3>
 
                         {article.summary && (
-                          <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
+                          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-3)]">
                             {article.summary}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
-                        <span className="font-mono-ui text-[11px] text-[var(--text-3)] transition-colors group-hover:text-[var(--text-2)]">
-                          {t.workTabs.readHereHint}
+                      <div className="flex items-center justify-between border-t border-[var(--border)] pt-2.5">
+                        <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
+                          gblog.kuilab.cn
                         </span>
                         <a
                           href={article.url}
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                          title={t.header.openOriginal}
+                          className="text-[var(--text-3)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--text)]"
                         >
-                          <span>GBlog</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          <ArrowUpRight className="h-4 w-4" />
                         </a>
                       </div>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                  </InteractiveTiltCard>
+                ))}
+              </motion.div>
+            )}
 
-          {/* Layout 2: 3-Column Bento Visual Cover Grid */}
-          {writingLayout === 'grid' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleArticles.map((article, idx) => (
-                <article
-                  key={article.id}
-                  onClick={() => onPreviewUrl(article.title, article.url)}
-                  onPointerMove={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
-                    e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
-                  }}
-                  className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl transition-transform duration-200 hover:-translate-y-0.5"
-                >
-                  <ArticleCover article={article} index={idx} variant="grid" />
+            {/* Layout 3: Compact Thumbnail Stream List */}
+            {writingLayout === 'list' && (
+              <motion.div
+                key={`writing-list-${articleCat}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+                className="kui-panel divide-y divide-[var(--border)] overflow-hidden rounded-2xl"
+              >
+                {visibleArticles.map((article, idx) => (
+                  <motion.article
+                    key={article.id}
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.24, delay: Math.min(idx * 0.03, 0.2) }}
+                    onClick={() => onPreviewUrl(article.title, article.url)}
+                    className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
+                  >
+                    <ArticleCover article={article} index={idx} variant="list" />
 
-                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
-                    <div className="space-y-1.5">
-                      <div className="font-mono-ui flex items-center justify-between text-[10.5px] text-[var(--text-3)]">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-mono-ui flex items-center gap-2 text-[10.5px] text-[var(--text-3)]">
                         <span>{String(idx + 1).padStart(2, '0')}</span>
+                        <span className="rounded border border-[var(--border)] px-1.5 py-0.2 text-[9.5px] text-[var(--text-2)]">
+                          {article.category}
+                        </span>
                         <span>{article.date}</span>
                       </div>
-
-                      <h3 className="line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-tight text-[var(--text)]">
+                      <h3 className="truncate text-sm font-semibold text-[var(--text)] sm:text-[15px]">
                         {article.title}
                       </h3>
-
                       {article.summary && (
-                        <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-3)]">
+                        <p className="hidden truncate text-xs text-[var(--text-3)] sm:block">
                           {article.summary}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-[var(--border)] pt-2.5">
-                      <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
-                        gblog.kuilab.cn
-                      </span>
-                      <a
-                        href={article.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title={t.header.openOriginal}
-                        className="text-[var(--text-3)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--text)]"
-                      >
-                        <ArrowUpRight className="h-4 w-4" />
-                      </a>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          {/* Layout 3: Compact Thumbnail Stream List */}
-          {writingLayout === 'list' && (
-            <div className="kui-panel divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
-              {visibleArticles.map((article, idx) => (
-                <article
-                  key={article.id}
-                  onClick={() => onPreviewUrl(article.title, article.url)}
-                  className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
-                >
-                  <ArticleCover article={article} index={idx} variant="list" />
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-mono-ui flex items-center gap-2 text-[10.5px] text-[var(--text-3)]">
-                      <span>{String(idx + 1).padStart(2, '0')}</span>
-                      <span className="rounded border border-[var(--border)] px-1.5 py-0.2 text-[9.5px] text-[var(--text-2)]">
-                        {article.category}
-                      </span>
-                      <span>{article.date}</span>
-                    </div>
-                    <h3 className="truncate text-sm font-semibold text-[var(--text)] sm:text-[15px]">
-                      {article.title}
-                    </h3>
-                    {article.summary && (
-                      <p className="hidden truncate text-xs text-[var(--text-3)] sm:block">
-                        {article.summary}
-                      </p>
-                    )}
-                  </div>
-
-                  <a
-                    href={article.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    title={t.header.openOriginal}
-                    className="shrink-0 rounded-lg border border-transparent p-1.5 text-[var(--text-3)] transition group-hover:border-[var(--border)] group-hover:text-[var(--text)]"
-                  >
-                    <ArrowUpRight className="h-4 w-4" />
-                  </a>
-                </article>
-              ))}
-            </div>
-          )}
+                    <a
+                      href={article.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      title={t.header.openOriginal}
+                      className="shrink-0 rounded-lg border border-transparent p-1.5 text-[var(--text-3)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:border-[var(--border)] group-hover:text-[var(--text)]"
+                    >
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                  </motion.article>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </motion.div>

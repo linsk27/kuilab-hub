@@ -17,6 +17,8 @@
   --shadow: 0 20px 48px -22px rgba(0, 0, 0, 0.34);
   --shimmer-a: rgba(255, 255, 255, 0.1);
   --shimmer-b: rgba(255, 255, 255, 0.28);
+  --glare-color: rgba(255, 255, 255, 0.085);
+  --beam-color: rgba(255, 255, 255, 0.58);
 }
 
 [data-theme='light'] {
@@ -35,6 +37,8 @@
   --shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.14);
   --shimmer-a: rgba(0, 0, 0, 0.04);
   --shimmer-b: rgba(0, 0, 0, 0.14);
+  --glare-color: rgba(0, 0, 0, 0.045);
+  --beam-color: rgba(17, 17, 19, 0.42);
 }
 
 @layer base {
@@ -368,6 +372,53 @@
     transparent
   );
   animation: kui-island-sheen 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Magic UI inspired Border Beam: silky traveling monochrome highlight around focused command bar */
+@property --kui-beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes kui-beam-spin {
+  to {
+    --kui-beam-angle: 360deg;
+  }
+}
+
+.kui-border-beam {
+  position: relative;
+}
+
+.kui-border-beam::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--kui-beam-angle),
+    transparent 0deg,
+    transparent 295deg,
+    var(--beam-color) 335deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.45;
+  transition: opacity 260ms ease;
+  animation: kui-beam-spin 5.5s linear infinite;
+}
+
+.kui-border-beam:hover::before,
+.kui-border-beam:focus-within::before {
+  opacity: 1;
+  animation-duration: 2.6s;
 }
 
 ::-webkit-scrollbar {

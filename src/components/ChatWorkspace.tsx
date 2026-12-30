@@ -262,7 +262,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           {t.chat.back}
         </button>
         <span className="font-mono-ui text-[10.5px] tracking-wider text-[var(--text-3)] sm:text-[11px]">
-          KUI AGENT
+          {lang === 'zh' || lang === 'ja' ? '小葵 · KUI AGENT' : 'KUI-CHAN · AGENT'}
         </span>
       </div>
 

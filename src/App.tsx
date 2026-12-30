@@ -25,6 +25,7 @@ import { NeuralPointCloud } from './components/NeuralPointCloud';
 import { PersistentMiniGlobe } from './components/PersistentMiniGlobe';
 import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
+import { Magnetic } from './components/ui/Magnetic';
 import { ParticleButton } from './components/ui/ParticleButton';
 import { ScrambleText } from './components/ScrambleText';
 
@@ -721,20 +722,33 @@ export default function App() {
             >
               {/* Left: Editorial Wordmark + Sculpted Command Bar + 3 Minimal Inline Pills */}
               <div className="w-full max-w-[460px]">
-                <div className="font-mono-ui flex items-center gap-2.5 text-[11px] tracking-[0.18em] text-[var(--text-3)]">
+                <motion.div
+                  initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                  className="font-mono-ui flex items-center gap-2.5 text-[11px] tracking-[0.18em] text-[var(--text-3)]"
+                >
                   <span>{PROFILE.handle}</span>
                   <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
                   <span>{t.heroRole}</span>
-                </div>
+                </motion.div>
 
-                <h1 className="mt-2.5 text-4xl font-bold tracking-[-0.04em] text-[var(--text)] sm:mt-3.5 sm:text-[68px] sm:leading-[1.02]">
+                <motion.h1
+                  initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  transition={{ duration: 0.44, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+                  className="mt-2.5 text-4xl font-bold tracking-[-0.04em] text-[var(--text)] sm:mt-3.5 sm:text-[68px] sm:leading-[1.02]"
+                >
                   <ScrambleText text="KUI LAB" />
-                </h1>
+                </motion.h1>
 
-                {/* Sculpted Architectural Command Bar */}
-                <form
+                {/* Sculpted Architectural Command Bar with Magic-UI-inspired Monochrome Border Beam */}
+                <motion.form
+                  initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  transition={{ duration: 0.42, delay: 0.11, ease: [0.22, 1, 0.36, 1] }}
                   onSubmit={handleHeroSubmit}
-                  className="group relative mt-5 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8"
+                  className="kui-border-beam group relative mt-5 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8"
                 >
                   <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
                   <input
@@ -752,10 +766,15 @@ export default function App() {
                   >
                     <ArrowUp className="h-4 w-4" />
                   </ParticleButton>
-                </form>
+                </motion.form>
 
-                {/* 3 Whisper-Clean Inline Pills */}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                {/* 3 Whisper-Clean Magnetic Inline Pills */}
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.38, delay: 0.17, ease: [0.22, 1, 0.36, 1] }}
+                  className="mt-4 flex flex-wrap items-center gap-2"
+                >
                   {[
                     { key: 'me', label: t.meLabel, sub: t.meSub, prompt: t.mePrompt, icon: User },
                     { key: 'projects', label: t.projectsLabel, sub: '', prompt: t.projectsPrompt, icon: Briefcase },
@@ -765,37 +784,38 @@ export default function App() {
                     const isMe = item.key === 'me';
                     const highlightMe = isMe && showMeGuide;
                     return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => {
-                          sfx.tick(720, 0.03);
-                          dismissMeGuide();
-                          ask(item.prompt);
-                        }}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
-                          highlightMe
-                            ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] ring-2 ring-[var(--text)]/15 ring-offset-2 ring-offset-[var(--bg)]'
-                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                        <span>{item.label}</span>
-                        {item.sub && (
-                          <span className="font-mono-ui text-[10px] opacity-70">
-                            · {item.sub}
-                          </span>
-                        )}
-                        {highlightMe && (
-                          <span className="relative ml-0.5 flex h-1.5 w-1.5">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--invert-text)] opacity-75" />
-                            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--invert-text)]" />
-                          </span>
-                        )}
-                      </button>
+                      <Magnetic key={item.key} strength={0.22}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.tick(720, 0.03);
+                            dismissMeGuide();
+                            ask(item.prompt);
+                          }}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                            highlightMe
+                              ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] ring-2 ring-[var(--text)]/15 ring-offset-2 ring-offset-[var(--bg)]'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{item.label}</span>
+                          {item.sub && (
+                            <span className="font-mono-ui text-[10px] opacity-70">
+                              · {item.sub}
+                            </span>
+                          )}
+                          {highlightMe && (
+                            <span className="relative ml-0.5 flex h-1.5 w-1.5">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--invert-text)] opacity-75" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--invert-text)]" />
+                            </span>
+                          )}
+                        </button>
+                      </Magnetic>
                     );
                   })}
-                </div>
+                </motion.div>
 
                 {/* Borderless Editorial Hairline Whisper Cue (no chunky floating pill) */}
                 {showMeGuide && (
