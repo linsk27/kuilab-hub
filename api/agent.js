@@ -1,3 +1,4 @@
+import { readJsonBody } from '../shared/http-utils.js';
 import { retrieveKnowledge } from '../shared/kb-retriever.js';
 import { buildGroundedSystemPrompt } from '../shared/persona.js';
 import { resolveSlotsAndRoute } from '../shared/slots.js';
@@ -208,15 +209,14 @@ export async function handleAgentRequest(req, res) {
     return;
   }
 
-  let body = req.body;
-  if (!body || typeof body === 'string') {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-    } catch {
-      body = {};
-    }
+  let body;
+  try {
+    body = await readJsonBody(req, 32 * 1024);
+  } catch (err) {
+    res.statusCode = err?.statusCode || 413;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: 'Payload too large' }));
+    return;
   }
 
   const prompt = String(body?.prompt || '').trim().slice(0, 600);

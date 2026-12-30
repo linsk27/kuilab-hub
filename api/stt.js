@@ -9,6 +9,8 @@
  * 3. ZHIPU_STT_ENABLED=1 + ZHIPU_API_KEY -> glm-asr-2512
  */
 
+import { isVoiceApiEnabled } from '../shared/http-utils.js';
+
 const ipHits = new Map();
 
 function isRateLimited(req) {
@@ -74,6 +76,19 @@ export async function handleSttRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
+    return;
+  }
+
+  if (!isVoiceApiEnabled()) {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'GET') {
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ready: false, disabled: true }));
+    } else {
+      res.statusCode = 503;
+      res.end(JSON.stringify({ error: 'Voice STT API is currently disabled', ready: false }));
+    }
     return;
   }
 

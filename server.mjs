@@ -47,6 +47,10 @@ const MIME = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.pdf': 'application/pdf',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.webm': 'audio/webm',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };

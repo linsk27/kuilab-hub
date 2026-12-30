@@ -8,6 +8,7 @@
  * 3. Fallback / ja: Microsoft Edge Neural `en-US-EmmaMultilingualNeural` (+0Hz..+10Hz natural range).
  */
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { isVoiceApiEnabled, readJsonBody } from '../shared/http-utils.js';
 
 const UNIFIED_EDGE_VOICE = 'en-US-EmmaMultilingualNeural';
 
@@ -181,6 +182,14 @@ export async function handleTtsRequest(req, res) {
     return;
   }
 
+  if (!isVoiceApiEnabled()) {
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ error: 'Voice TTS API is currently disabled' }));
+    return;
+  }
+
   if (isRateLimited(req)) {
     res.statusCode = 429;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -198,15 +207,14 @@ export async function handleTtsRequest(req, res) {
     lang = u.searchParams.get('lang') || 'zh';
     mood = u.searchParams.get('mood') || 'cheerful';
   } else {
-    let body = req.body;
-    if (!body || typeof body === 'string') {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      try {
-        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-      } catch {
-        body = {};
-      }
+    let body;
+    try {
+      body = await readJsonBody(req, 16 * 1024);
+    } catch (err) {
+      res.statusCode = err?.statusCode || 413;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Payload too large' }));
+      return;
     }
     rawText = String(body?.text || '');
     lang = String(body?.lang || 'zh');

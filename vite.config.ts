@@ -45,6 +45,7 @@ export default defineConfig(({ mode }) => {
     'SILICONFLOW_API_KEY',
     'GROQ_API_KEY',
     'ZHIPU_STT_ENABLED',
+    'ENABLE_VOICE_API',
   ]) {
     if (env[key] && !process.env[key]) {
       process.env[key] = env[key];
@@ -57,8 +58,18 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       rollupOptions: {
         output: {
-          manualChunks: {
-            motion: ['framer-motion'],
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (id.includes('framer-motion')) return 'motion';
+            if (id.includes('cobe')) return 'globe';
+            if (id.includes('lucide-react')) return 'icons';
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
           },
         },
       },

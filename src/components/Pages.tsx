@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -14,18 +14,48 @@ import {
 import { PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, LangCode, PageRoute, ProjectItem, ThemeMode } from '../types/kui';
-import { GithubTelemetryWidget } from './LabWidgets';
-import { LiveSiteViewer } from './LiveSiteViewer';
-import { Ai2048Game } from './lab/Ai2048Game';
-import { AsciiCameraStudio } from './lab/AsciiCameraStudio';
-import { FallingSandSandbox } from './lab/FallingSandSandbox';
-import { NeuralPongGame } from './lab/NeuralPongGame';
-import { PhysicsBadgeWall } from './lab/PhysicsBadgeWall';
-import { ThermalReceiptCard } from './lab/ThermalReceiptCard';
-import { VisitorSignatureWall } from './lab/VisitorSignatureWall';
+import { ErrorBoundary } from './ErrorBoundary';
 import { MagneticScrollRuler } from './ui/MagneticScrollRuler';
-import { ProjectCardStack } from './ui/ProjectCardStack';
 import { SpringTabs } from './ui/SpringTabs';
+
+const GithubTelemetryWidget = lazy(() =>
+  import('./LabWidgets').then((m) => ({ default: m.GithubTelemetryWidget }))
+);
+const LiveSiteViewer = lazy(() =>
+  import('./LiveSiteViewer').then((m) => ({ default: m.LiveSiteViewer }))
+);
+const Ai2048Game = lazy(() =>
+  import('./lab/Ai2048Game').then((m) => ({ default: m.Ai2048Game }))
+);
+const AsciiCameraStudio = lazy(() =>
+  import('./lab/AsciiCameraStudio').then((m) => ({ default: m.AsciiCameraStudio }))
+);
+const FallingSandSandbox = lazy(() =>
+  import('./lab/FallingSandSandbox').then((m) => ({ default: m.FallingSandSandbox }))
+);
+const NeuralPongGame = lazy(() =>
+  import('./lab/NeuralPongGame').then((m) => ({ default: m.NeuralPongGame }))
+);
+const PhysicsBadgeWall = lazy(() =>
+  import('./lab/PhysicsBadgeWall').then((m) => ({ default: m.PhysicsBadgeWall }))
+);
+const ThermalReceiptCard = lazy(() =>
+  import('./lab/ThermalReceiptCard').then((m) => ({ default: m.ThermalReceiptCard }))
+);
+const VisitorSignatureWall = lazy(() =>
+  import('./lab/VisitorSignatureWall').then((m) => ({ default: m.VisitorSignatureWall }))
+);
+const ProjectCardStack = lazy(() =>
+  import('./ui/ProjectCardStack').then((m) => ({ default: m.ProjectCardStack }))
+);
+
+const WidgetFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[260px]' }) => (
+  <div
+    className={`kui-panel flex w-full items-center justify-center rounded-2xl ${minHeight}`}
+  >
+    <span className="font-mono-ui ai-shimmer text-xs tracking-[0.2em]">LOADING MODULE ...</span>
+  </div>
+);
 
 const ALL_CAT = '__all__';
 
@@ -38,11 +68,13 @@ export const SitesPage: React.FC<{ lang: LangCode }> = ({ lang }) => (
     transition={{ duration: 0.24 }}
     className="mx-auto w-full max-w-[1280px] px-3.5 pb-28 pt-2.5 sm:px-6 sm:pb-24 sm:pt-4 lg:px-8"
   >
-    <LiveSiteViewer
-      initialSiteId="gblog"
-      heightClass="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]"
-      lang={lang}
-    />
+    <Suspense fallback={<WidgetFallback minHeight="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]" />}>
+      <LiveSiteViewer
+        initialSiteId="gblog"
+        heightClass="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]"
+        lang={lang}
+      />
+    </Suspense>
   </motion.div>
 );
 
@@ -83,10 +115,14 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
         />
       </div>
 
-      {tab === 'ai2048' && <Ai2048Game lang={lang} />}
-      {tab === 'pong' && <NeuralPongGame theme={theme} lang={lang} />}
-      {tab === 'sand' && <FallingSandSandbox theme={theme} lang={lang} />}
-      {tab === 'ascii' && <AsciiCameraStudio lang={lang} />}
+      <ErrorBoundary resetKey={tab}>
+        <Suspense fallback={<WidgetFallback minHeight="min-h-[420px]" />}>
+          {tab === 'ai2048' && <Ai2048Game lang={lang} />}
+          {tab === 'pong' && <NeuralPongGame theme={theme} lang={lang} />}
+          {tab === 'sand' && <FallingSandSandbox theme={theme} lang={lang} />}
+          {tab === 'ascii' && <AsciiCameraStudio lang={lang} />}
+        </Suspense>
+      </ErrorBoundary>
     </motion.div>
   );
 };
@@ -190,7 +226,9 @@ export const WorkPage: React.FC<{
 
       {tab === 'github' && (
         <div className="space-y-6">
-          <GithubTelemetryWidget showRepos lang={lang} />
+          <Suspense fallback={<WidgetFallback minHeight="min-h-[220px]" />}>
+            <GithubTelemetryWidget showRepos lang={lang} />
+          </Suspense>
 
           {/* Merged Projects Showcase inside GitHub Tab */}
           <div className="space-y-4">
@@ -234,11 +272,13 @@ export const WorkPage: React.FC<{
             </div>
 
             {viewMode === 'stack' ? (
-              <ProjectCardStack
-                projects={localizedProjects}
-                lang={lang}
-                onPreviewUrl={onPreviewUrl}
-              />
+              <Suspense fallback={<WidgetFallback minHeight="min-h-[340px]" />}>
+                <ProjectCardStack
+                  projects={localizedProjects}
+                  lang={lang}
+                  onPreviewUrl={onPreviewUrl}
+                />
+              </Suspense>
             ) : (
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {visible.map((p) => (
@@ -465,7 +505,9 @@ export const AboutPage: React.FC<{
         className="grid scroll-mt-20 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch"
       >
         <div className="lg:col-span-5">
-          <ThermalReceiptCard lang={lang} />
+          <Suspense fallback={<WidgetFallback minHeight="min-h-[360px]" />}>
+            <ThermalReceiptCard lang={lang} />
+          </Suspense>
         </div>
 
         <div className="kui-panel flex flex-col justify-between rounded-2xl p-6 lg:col-span-7">
@@ -555,12 +597,16 @@ export const AboutPage: React.FC<{
 
       {/* Section 02: Full-Width Vector Signature Guestbook */}
       <section id="about-guestbook" className="scroll-mt-20">
-        <VisitorSignatureWall lang={lang} />
+        <Suspense fallback={<WidgetFallback minHeight="min-h-[280px]" />}>
+          <VisitorSignatureWall lang={lang} />
+        </Suspense>
       </section>
 
       {/* Section 03: Full-Width 2D Rigid-Body Physics Wall */}
       <section id="about-physics" className="scroll-mt-20">
-        <PhysicsBadgeWall lang={lang} />
+        <Suspense fallback={<WidgetFallback minHeight="min-h-[280px]" />}>
+          <PhysicsBadgeWall lang={lang} />
+        </Suspense>
       </section>
     </motion.div>
   );

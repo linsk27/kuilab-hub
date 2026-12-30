@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJsonBody } from '../shared/http-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -197,15 +198,13 @@ export async function handleGuestbookRequest(req, res) {
       return;
     }
 
-    let body = req.body;
-    if (!body || typeof body === 'string') {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      try {
-        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-      } catch {
-        body = {};
-      }
+    let body;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      res.statusCode = err?.statusCode || 413;
+      res.end(JSON.stringify({ error: '签名数据过大' }));
+      return;
     }
 
     const name = String(body?.name || '访客').trim().slice(0, 24) || '访客';

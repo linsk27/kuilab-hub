@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUp,
@@ -18,23 +18,43 @@ import {
   X,
 } from 'lucide-react';
 import { AmbientBackground, type AmbientMode } from './components/AmbientBackground';
-import { ChatWorkspace } from './components/ChatWorkspace';
-import { CommandPalette } from './components/CommandPalette';
 import { CustomContextMenu } from './components/CustomContextMenu';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDock } from './components/FloatingDock';
 import { NeuralPointCloud } from './components/NeuralPointCloud';
 import { PersistentMiniGlobe } from './components/PersistentMiniGlobe';
 import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
-import { PersistentVoiceOrb } from './components/PersistentVoiceOrb';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
 import { ParticleButton } from './components/ui/ParticleButton';
-import {
-  AboutPage,
-  LabPage,
-  SitesPage,
-  WorkPage,
-} from './components/Pages';
 import { ScrambleText } from './components/ScrambleText';
+
+const ChatWorkspace = lazy(() =>
+  import('./components/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const PersistentVoiceOrb = lazy(() =>
+  import('./components/PersistentVoiceOrb').then((m) => ({ default: m.PersistentVoiceOrb }))
+);
+const SitesPage = lazy(() =>
+  import('./components/Pages').then((m) => ({ default: m.SitesPage }))
+);
+const WorkPage = lazy(() =>
+  import('./components/Pages').then((m) => ({ default: m.WorkPage }))
+);
+const LabPage = lazy(() =>
+  import('./components/Pages').then((m) => ({ default: m.LabPage }))
+);
+const AboutPage = lazy(() =>
+  import('./components/Pages').then((m) => ({ default: m.AboutPage }))
+);
+
+const RouteFallback: React.FC = () => (
+  <div className="mx-auto flex min-h-[55vh] max-w-4xl items-center justify-center px-6">
+    <span className="font-mono-ui ai-shimmer text-xs tracking-[0.22em]">LOADING KUI LAB ...</span>
+  </div>
+);
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
 import { TRANSLATIONS } from './i18n/translations';
 import { useKuiAgent } from './hooks/useKuiAgent';
@@ -687,7 +707,9 @@ export default function App() {
         ref={mainRef}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain md:overflow-visible"
       >
-        <AnimatePresence mode="wait">
+        <ErrorBoundary resetKey={`${route}-${inChat}`}>
+          <Suspense fallback={<RouteFallback />}>
+            <AnimatePresence mode="wait">
           {route === 'home' && !inChat && (
             <motion.section
               key="home-hero"
@@ -844,27 +866,31 @@ export default function App() {
               onNavigate={navigate}
             />
           )}
-        </AnimatePresence>
+            </AnimatePresence>
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Persistent Floating Audio-Reactive Voice Assistant Orb (temporarily hidden until domestic server is ready) */}
       {ENABLE_VOICE_ORB && (
-        <PersistentVoiceOrb
-          theme={theme}
-          lang={lang}
-          coreState={effectiveCoreState}
-          micLevelRef={micLevelRef}
-          inChat={inChat}
-          onToggleMic={() => {
-            if (voiceBusy || voiceStreamPhase !== 'idle') {
-              handleStopSpeaking();
-              cancelAllVoice();
-              return;
-            }
-            toggleListening();
-          }}
-          onStopSpeaking={handleStopSpeaking}
-        />
+        <Suspense fallback={null}>
+          <PersistentVoiceOrb
+            theme={theme}
+            lang={lang}
+            coreState={effectiveCoreState}
+            micLevelRef={micLevelRef}
+            inChat={inChat}
+            onToggleMic={() => {
+              if (voiceBusy || voiceStreamPhase !== 'idle') {
+                handleStopSpeaking();
+                cancelAllVoice();
+                return;
+              }
+              toggleListening();
+            }}
+            onStopSpeaking={handleStopSpeaking}
+          />
+        </Suspense>
       )}
 
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget (auto-tucks during chat/sites to prevent overlap) */}
@@ -896,17 +922,21 @@ export default function App() {
         onNavigate={navigate}
       />
 
-      {/* Global ⌘K Command Palette + Embedded UNIX Shell */}
-      <CommandPalette
-        open={paletteOpen}
-        initialMode={paletteMode}
-        lang={lang}
-        onClose={() => setPaletteOpen(false)}
-        onAsk={handleAskFromAnywhere}
-        onNavigate={navigate}
-        onToggleTheme={handleToggleTheme}
-        onCycleAmbient={handleCycleAmbient}
-      />
+      {/* Global ⌘K Command Palette + Embedded UNIX Shell (lazy-loaded on first open) */}
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            initialMode={paletteMode}
+            lang={lang}
+            onClose={() => setPaletteOpen(false)}
+            onAsk={handleAskFromAnywhere}
+            onNavigate={navigate}
+            onToggleTheme={handleToggleTheme}
+            onCycleAmbient={handleCycleAmbient}
+          />
+        </Suspense>
+      )}
 
       {/* Inline Preview Modal */}
       <AnimatePresence>
