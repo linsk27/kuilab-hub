@@ -4,8 +4,8 @@ import { buildGroundedSystemPrompt } from '../shared/persona.js';
 import { resolveSlotsAndRoute } from '../shared/slots.js';
 
 const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4';
-const DEFAULT_MODEL = 'glm-4-flash-250414';
-const DEFAULT_FALLBACKS = ['glm-4.5-flash', 'glm-4.7-flash'];
+const DEFAULT_MODEL = 'glm-4.7-flash';
+const DEFAULT_FALLBACKS = ['glm-4.5-flash', 'glm-4-flash-250414'];
 
 // Lightweight in-memory per-IP rate limiter (25 requests / 60s)
 const ipHits = new Map();

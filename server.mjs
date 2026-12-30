@@ -72,7 +72,7 @@ const server = http.createServer(async (req, res) => {
         service: 'kui-core',
         uptimeSec: Math.floor((Date.now() - START_TS) / 1000),
         llmReady: hasKey,
-        model: process.env.LLM_MODEL || 'glm-4-flash-250414',
+        model: process.env.LLM_MODEL || 'glm-4.7-flash',
       })
     );
     return;
@@ -115,7 +115,7 @@ server.listen(PORT, HOST, () => {
   const hasKey = Boolean((process.env.ZHIPU_API_KEY || process.env.LLM_API_KEY || '').trim());
   console.log(
     `KUI CORE listening on http://${HOST}:${PORT} (LLM: ${
-      hasKey ? process.env.LLM_MODEL || 'glm-4-flash-250414' : 'local fallback'
+      hasKey ? process.env.LLM_MODEL || 'glm-4.7-flash' : 'local fallback'
     })`
   );
 });

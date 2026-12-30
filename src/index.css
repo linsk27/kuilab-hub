@@ -38,6 +38,11 @@
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   html,
   body {
     margin: 0;
@@ -62,8 +67,13 @@
 }
 
 /* Mobile App-Shell: locks outer viewport to 100dvh strictly above mobile browser bars
-   so bottom Dock and Mini Globe NEVER drop or get occluded when switching tabs. */
+   so bottom Dock and Mini Globe NEVER drop or get occluded when switching tabs.
+   Also normalizes mobile root rem scale to counter Android/WeChat/iOS system font inflation. */
 @media (max-width: 767px) {
+  html {
+    font-size: clamp(13px, 3.55vw, 14.5px);
+  }
+
   html,
   body {
     height: 100%;
