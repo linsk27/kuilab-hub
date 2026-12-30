@@ -104,9 +104,16 @@ function formatKeyLabel(e: KeyboardEvent): string {
   return e.key.length <= 4 ? e.key.toUpperCase() : e.code.slice(0, 5).toUpperCase();
 }
 
-const PersistentMiniKeyboardInner: React.FC<{ lang?: LangCode }> = ({ lang = 'zh' }) => {
+const PersistentMiniKeyboardInner: React.FC<{
+  lang?: LangCode;
+  inChat?: boolean;
+  inSites?: boolean;
+}> = ({ lang = 'zh', inChat = false, inSites = false }) => {
   const t = TRANSLATIONS[lang].keyboard;
-  const [collapsed, setCollapsed] = useState(false);
+  const [vw, setVw] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1440
+  );
+  const [manualCollapsed, setManualCollapsed] = useState<boolean | null>(null);
   const [pressed, setPressed] = useState<Set<string>>(() => new Set());
   const [rippleOrigin, setRippleOrigin] = useState<{ r: number; c: number; id: number } | null>(null);
   const [echoes, setEchoes] = useState<FloatingEcho[]>([]);
@@ -187,6 +194,22 @@ const PersistentMiniKeyboardInner: React.FC<{ lang?: LangCode }> = ({ lang = 'zh
     }
   };
 
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Auto-tuck into compact live pill whenever entering chat or Sites studio on screens where full keyboard could overlap UI
+  const wouldOverlap = (inChat && vw < 1460) || (inSites && vw < 1860) || vw < 1160;
+  useEffect(() => {
+    if (wouldOverlap) {
+      setManualCollapsed(null);
+    }
+  }, [wouldOverlap]);
+
+  const collapsed = manualCollapsed !== null ? manualCollapsed : wouldOverlap;
+
   // Gentle idle decay for OLED cadence bars
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -231,7 +254,7 @@ const PersistentMiniKeyboardInner: React.FC<{ lang?: LangCode }> = ({ lang = 'zh
       <div className="fixed bottom-5 left-5 z-30 hidden md:block">
         <button
           type="button"
-          onClick={() => setCollapsed(false)}
+          onClick={() => setManualCollapsed(false)}
           title={t.expandTitle}
           className={`kui-glass font-mono-ui flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-2 text-[11px] transition-all duration-150 ${
             pulse
@@ -314,7 +337,7 @@ const PersistentMiniKeyboardInner: React.FC<{ lang?: LangCode }> = ({ lang = 'zh
             <SlidingNumber value={String(count).padStart(4, '0')} />
             <button
               type="button"
-              onClick={() => setCollapsed(true)}
+              onClick={() => setManualCollapsed(true)}
               title={t.collapseTitle}
               className="cursor-pointer rounded p-0.5 text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
             >

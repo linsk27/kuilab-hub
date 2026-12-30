@@ -141,16 +141,22 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
           : t.island.aiStreaming;
 
   const isCompact = vw < 640;
+  // On mobile, cap live pulse width strictly within the free center band between "KUI LAB" and right buttons
+  const mobileSafePulseMax = Math.max(144, Math.min(206, vw - 168));
 
   // Deterministic numeric width & radius prevent FLIP recalculation tremors
   const targetWidth = expanded
-    ? Math.min(288, Math.max(248, vw - 24))
+    ? isCompact
+      ? Math.min(268, Math.max(228, vw - 28))
+      : Math.min(288, Math.max(248, vw - 24))
     : isLive
-      ? Math.min(estimatePulseWidth(liveText, pulse?.tag), Math.max(180, vw - 32))
+      ? isCompact
+        ? Math.min(estimatePulseWidth(liveText, pulse?.tag), mobileSafePulseMax)
+        : Math.min(estimatePulseWidth(liveText, pulse?.tag), 288)
       : hovered && !isCompact
         ? 162
         : isCompact
-          ? 128
+          ? 110
           : 150;
 
   const targetRadius = expanded ? 20 : 16;
@@ -162,32 +168,33 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   };
 
   return (
-    <div className="relative h-8 w-full" onClick={(e) => e.stopPropagation()}>
-      <div className="absolute left-1/2 top-0 z-50 -translate-x-1/2">
-        <motion.div
-          onPointerMove={handlePointerMove}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          animate={{
-            width: targetWidth,
-            borderRadius: targetRadius,
-          }}
-          transition={{
-            type: 'spring',
-            stiffness: 420,
-            damping: 35,
-            mass: 0.75,
-          }}
-          className={`kui-island overflow-hidden select-none ${
-            isLive && !expanded ? 'kui-island-sweep' : ''
-          }`}
+    <div className="pointer-events-auto relative" onClick={(e) => e.stopPropagation()}>
+      <motion.div
+        onPointerMove={handlePointerMove}
+        onMouseEnter={() => {
+          if (!isCompact) setHovered(true);
+        }}
+        onMouseLeave={() => setHovered(false)}
+        animate={{
+          width: targetWidth,
+          borderRadius: targetRadius,
+        }}
+        transition={{
+          type: 'spring',
+          stiffness: 420,
+          damping: 35,
+          mass: 0.75,
+        }}
+        className={`kui-island overflow-hidden select-none ${
+          isLive && !expanded ? 'kui-island-sweep' : ''
+        }`}
+      >
+        {/* Fixed-Height Top Pill Bar (never shifts vertically during expand/collapse) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="font-mono-ui relative z-10 flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 px-2.5 text-[10.5px] text-[var(--island-text)] sm:gap-2 sm:px-3.5 sm:text-[11px]"
         >
-          {/* Fixed-Height Top Pill Bar (never shifts vertically during expand/collapse) */}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="font-mono-ui relative z-10 flex h-8 w-full cursor-pointer items-center justify-between gap-2 px-3.5 text-[11px] text-[var(--island-text)]"
-          >
             {/* Left Indicator + Status/Clock */}
             <div className="flex min-w-0 items-center gap-2">
               <span className="relative flex h-2 w-2 shrink-0 items-center justify-center">
@@ -214,14 +221,14 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                   </span>
                 ) : pulse ? (
                   <span className="flex items-center gap-1.5 whitespace-nowrap">
-                    {pulse.tag && (
-                      <span
-                        className="rounded px-1.5 py-[1px] text-[9px] font-semibold tracking-wider text-[var(--island-text)]"
-                        style={{ background: 'var(--island-tag-bg)' }}
-                      >
-                        {pulse.tag}
-                      </span>
-                    )}
+                  {pulse.tag && !isCompact && (
+                    <span
+                      className="rounded px-1.5 py-[1px] text-[9px] font-semibold tracking-wider text-[var(--island-text)]"
+                      style={{ background: 'var(--island-tag-bg)' }}
+                    >
+                      {pulse.tag}
+                    </span>
+                  )}
                     <span className="truncate font-medium text-[var(--island-text)]">
                       {pulse.text}
                     </span>
@@ -348,8 +355,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
-      </div>
+      </motion.div>
     </div>
   );
 };

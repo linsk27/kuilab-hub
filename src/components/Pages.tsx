@@ -36,11 +36,11 @@ export const SitesPage: React.FC<{ lang: LangCode }> = ({ lang }) => (
     animate={{ opacity: 1, y: 0 }}
     exit={{ opacity: 0, y: -8 }}
     transition={{ duration: 0.24 }}
-    className="mx-auto w-full max-w-6xl px-3.5 pb-32 pt-2 sm:px-8 sm:pb-24 sm:pt-3"
+    className="mx-auto w-full max-w-[1280px] px-3.5 pb-28 pt-2.5 sm:px-6 sm:pb-24 sm:pt-4 lg:px-8"
   >
     <LiveSiteViewer
       initialSiteId="gblog"
-      heightClass="h-[calc(100dvh-176px)] sm:h-[calc(100vh-148px)]"
+      heightClass="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]"
       lang={lang}
     />
   </motion.div>

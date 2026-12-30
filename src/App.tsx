@@ -603,10 +603,10 @@ export default function App() {
         }}
       />
 
-      {/* Minimal Top Brand + Center Dynamic Island + Compact Utilities */}
+      {/* Minimal Top Brand + True-Center Dynamic Island + Compact Utilities */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
-        <div className="mx-auto grid h-12 max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-2 px-3.5 sm:grid-cols-3 sm:px-8">
-          <div className="flex justify-start">
+        <div className="relative mx-auto flex h-12 max-w-6xl items-center justify-between px-3.5 sm:px-8">
+          <div className="relative z-10 flex justify-start">
             <button
               type="button"
               onClick={() => {
@@ -619,7 +619,7 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-2 z-50 flex justify-center">
             <DynamicIsland
               coreState={effectiveCoreState}
               theme={theme}
@@ -632,7 +632,7 @@ export default function App() {
             />
           </div>
 
-          <div className="font-mono-ui flex items-center justify-end gap-1.5 text-[11px] text-[var(--text-3)] sm:gap-2">
+          <div className="font-mono-ui relative z-10 flex items-center justify-end gap-1.5 text-[11px] text-[var(--text-3)] sm:gap-2">
             <button
               type="button"
               onClick={handleCycleAmbient}
@@ -665,7 +665,7 @@ export default function App() {
               type="button"
               onClick={handleOpenPalette}
               title={t.header.cmdTitle}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] px-2 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+              className="hidden h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] px-2 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:inline-flex"
             >
               <Command className="h-3 w-3" />
               <span>K</span>
@@ -867,8 +867,8 @@ export default function App() {
         />
       )}
 
-      {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget */}
-      <PersistentMiniKeyboard lang={lang} />
+      {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget (auto-tucks during chat/sites to prevent overlap) */}
+      <PersistentMiniKeyboard lang={lang} inChat={inChat} inSites={route === 'sites'} />
 
       {/* Persistent Bottom-Right 3D Globe Language & Timezone Switcher (hidden on mobile during active chat to keep reply prose & send bar unobstructed) */}
       <PersistentMiniGlobe

@@ -386,11 +386,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         <div ref={bottomRef} />
       </div>
 
-      {/* Bottom Sticky Follow-Up Bar (clears mobile Dock cleanly, 16px input prevents iOS Safari zoom) */}
+      {/* Bottom Sticky Follow-Up Bar (centered max-w-2xl on desktop so side widgets never overlap, clears mobile Dock) */}
       <div className="shrink-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-1.5 sm:pb-5 sm:pt-2">
         <form
           onSubmit={submit}
-          className="kui-panel flex items-center gap-1.5 rounded-2xl p-1.5 focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2"
+          className="kui-panel mx-auto flex w-full max-w-2xl items-center gap-1.5 rounded-2xl p-1.5 focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2"
         >
           <input
             type="text"

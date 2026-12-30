@@ -102,8 +102,8 @@ const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigat
   const t = TRANSLATIONS[lang];
   const localizedItems: DockItemSpec[] = [
     { id: 'home', match: ['home'], label: t.dock.home, icon: Sparkles },
-    { id: 'sites', match: ['sites'], label: t.dock.sites, icon: Globe },
     { id: 'writing', match: ['writing', 'projects'], label: t.dock.work, icon: Briefcase },
+    { id: 'sites', match: ['sites'], label: t.dock.sites, icon: Globe },
     { id: 'lab', match: ['lab'], label: t.dock.play, icon: Gamepad2 },
     { id: 'about', match: ['about'], label: t.dock.about, icon: User },
   ];
