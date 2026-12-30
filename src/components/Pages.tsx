@@ -1,21 +1,26 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowUpRight,
   Camera,
   FileText,
   Gamepad2,
   Globe,
+  IdCard,
   Layers,
   LayoutGrid,
   LayoutList,
+  ReceiptText,
   Rows2,
   Sparkles,
+  Waves,
   X,
 } from 'lucide-react';
+import { LAB_FEATURES } from '../config/labFeatures';
 import { PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, LangCode, PageRoute, ProjectItem, ThemeMode } from '../types/kui';
+import { DEFAULT_FLUID_CONFIG, type FluidShaderConfig } from '../utils/fluidShader';
 import { sfx } from '../utils/sfx';
 import { ArticleReader } from './ArticleReader';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -48,6 +53,12 @@ const PhysicsBadgeWall = lazy(() =>
 const ThermalReceiptCard = lazy(() =>
   import('./lab/ThermalReceiptCard').then((m) => ({ default: m.ThermalReceiptCard }))
 );
+const LanyardPass3D = lazy(() =>
+  import('./lab/LanyardPass3D').then((m) => ({ default: m.LanyardPass3D }))
+);
+const FluidShaderLab = lazy(() =>
+  import('./lab/FluidShaderLab').then((m) => ({ default: m.FluidShaderLab }))
+);
 const VisitorSignatureWall = lazy(() =>
   import('./lab/VisitorSignatureWall').then((m) => ({ default: m.VisitorSignatureWall }))
 );
@@ -75,21 +86,42 @@ export const SitesPage: React.FC<{ lang: LangCode }> = ({ lang }) => (
     animate={{ opacity: 1, y: 0 }}
     exit={{ opacity: 0, y: -8 }}
     transition={{ duration: 0.24 }}
-    className="mx-auto w-full max-w-[1280px] px-3.5 pb-28 pt-2.5 sm:px-6 sm:pb-24 sm:pt-4 lg:px-8"
+    className="mx-auto w-full max-w-[1280px] overflow-hidden px-3.5 pb-20 pt-2 sm:px-6 sm:pb-20 sm:pt-3 lg:px-8"
   >
-    <Suspense fallback={<WidgetFallback minHeight="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]" />}>
+    <Suspense fallback={<WidgetFallback minHeight="h-[calc(100dvh-164px)] sm:h-[calc(100vh-158px)]" />}>
       <LiveSiteViewer
         initialSiteId="gblog"
-        heightClass="h-[calc(100dvh-164px)] sm:h-[calc(100vh-146px)]"
+        heightClass="h-[calc(100dvh-164px)] sm:h-[calc(100vh-158px)]"
         lang={lang}
       />
     </Suspense>
   </motion.div>
 );
 
-type LabTab = 'ai2048' | 'pong' | 'sand' | 'ascii';
+type LabTab = 'ai2048' | 'pong' | 'sand' | 'ascii' | 'fluid';
 
-export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme, lang }) => {
+const FLUID_TAB_LABEL: Record<LangCode, string> = {
+  zh: '流体着色',
+  en: 'Fluid GL',
+  ja: '流体GL',
+  fr: 'Fluide GL',
+};
+
+export const LabPage: React.FC<{
+  theme: ThemeMode;
+  lang: LangCode;
+  fluidConfig?: FluidShaderConfig;
+  isFluidBackdrop?: boolean;
+  onChangeFluidConfig?: (next: FluidShaderConfig) => void;
+  onToggleFluidBackdrop?: (enable: boolean) => void;
+}> = ({
+  theme,
+  lang,
+  fluidConfig = DEFAULT_FLUID_CONFIG,
+  isFluidBackdrop = false,
+  onChangeFluidConfig,
+  onToggleFluidBackdrop,
+}) => {
   const [tab, setTab] = useState<LabTab>('ai2048');
   const t = TRANSLATIONS[lang];
   const localizedLabTabs: {
@@ -101,6 +133,9 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
     { id: 'pong', label: t.playTabs.pong, icon: Gamepad2 },
     { id: 'sand', label: t.playTabs.sand, icon: Sparkles },
     { id: 'ascii', label: t.playTabs.ascii, icon: Camera },
+    ...(LAB_FEATURES.FLUID_SHADER_LAB
+      ? [{ id: 'fluid' as LabTab, label: FLUID_TAB_LABEL[lang], icon: Waves }]
+      : []),
   ];
 
   return (
@@ -110,7 +145,7 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-36 pt-5 sm:space-y-5 sm:px-8 sm:pb-28 sm:pt-7"
+      className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-36 pt-5 sm:space-y-5 sm:px-8 sm:pb-28 sm:pt-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">
@@ -130,6 +165,16 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
           {tab === 'pong' && <NeuralPongGame theme={theme} lang={lang} />}
           {tab === 'sand' && <FallingSandSandbox theme={theme} lang={lang} />}
           {tab === 'ascii' && <AsciiCameraStudio lang={lang} />}
+          {tab === 'fluid' && LAB_FEATURES.FLUID_SHADER_LAB && (
+            <FluidShaderLab
+              theme={theme}
+              lang={lang}
+              config={fluidConfig}
+              isLiveBackdrop={isFluidBackdrop}
+              onChangeConfig={(next) => onChangeFluidConfig?.(next)}
+              onApplyAsBackdrop={(enable) => onToggleFluidBackdrop?.(enable)}
+            />
+          )}
         </Suspense>
       </ErrorBoundary>
     </motion.div>
@@ -155,8 +200,15 @@ const ArticleCover: React.FC<{
   const resolved = resolveArticleCover(article.cover);
   const [src, setSrc] = useState<string>(resolved);
   const [loaded, setLoaded] = useState<boolean>(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const idxLabel = String(index + 1).padStart(2, '0');
+  const enableParallax = LAB_FEATURES.SMOOTH_SCROLL_PARALLAX && variant !== 'list';
+  const { scrollYProgress } = useScroll({
+    target: boxRef,
+    offset: ['start end', 'end start'],
+  });
+  const parallaxY = useTransform(scrollYProgress, [0, 1], ['-6%', '6%']);
 
   useEffect(() => {
     const next = resolveArticleCover(article.cover);
@@ -189,6 +241,7 @@ const ArticleCover: React.FC<{
 
   return (
     <motion.div
+      ref={boxRef}
       layoutId={`article-cover-${article.id}`}
       transition={{ type: 'spring', stiffness: 280, damping: 29, mass: 0.85 }}
       className={`relative overflow-hidden bg-[var(--surface-solid)] ${sizeClass}`}
@@ -203,24 +256,33 @@ const ArticleCover: React.FC<{
         </div>
       )}
 
-      <img
-        ref={imgRef}
-        src={src}
-        alt={article.title}
-        loading={index < 3 ? 'eager' : 'lazy'}
-        decoding="async"
-        onLoad={() => setLoaded(true)}
-        onError={() => {
-          if (src !== DEFAULT_WRITING_COVER) {
-            setSrc(DEFAULT_WRITING_COVER);
-          } else {
-            setLoaded(true);
-          }
-        }}
-        className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.045] ${
-          loaded ? 'scale-100 opacity-100' : 'scale-[1.03] opacity-0'
-        }`}
-      />
+      <motion.div
+        style={enableParallax ? { y: parallaxY } : undefined}
+        className={
+          enableParallax
+            ? 'absolute -inset-y-[8%] inset-x-0 will-change-transform'
+            : 'absolute inset-0'
+        }
+      >
+        <img
+          ref={imgRef}
+          src={src}
+          alt={article.title}
+          loading={index < 3 ? 'eager' : 'lazy'}
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            if (src !== DEFAULT_WRITING_COVER) {
+              setSrc(DEFAULT_WRITING_COVER);
+            } else {
+              setLoaded(true);
+            }
+          }}
+          className={`h-full w-full object-cover transition-opacity duration-500 ease-out ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </motion.div>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/26 via-transparent to-black/8"
@@ -449,6 +511,7 @@ export const WorkPage: React.FC<{
                     tiltMax={3.4}
                     layoutId={`proj-morph-${p.id}`}
                     onClick={() => setMorphedProject(p)}
+                    data-cursor="OPEN"
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col justify-between rounded-2xl p-5"
                   >
                     <div>
@@ -615,6 +678,7 @@ export const WorkPage: React.FC<{
                       index={idx}
                       tiltMax={2.2}
                       onClick={() => openArticle(article)}
+                      data-cursor="READ"
                       className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:h-[268px] md:grid-cols-12"
                     >
                       <div
@@ -699,6 +763,7 @@ export const WorkPage: React.FC<{
                     index={idx}
                     tiltMax={3.4}
                     onClick={() => openArticle(article)}
+                    data-cursor="READ"
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
                   >
                     <ArticleCover article={article} index={idx} lang={lang} variant="grid" />
@@ -845,6 +910,9 @@ export const AboutPage: React.FC<{
   onNavigate: (route: PageRoute) => void;
 }> = ({ lang, onAskResume, onNavigate }) => {
   const t = TRANSLATIONS[lang];
+  const [passMode, setPassMode] = useState<'lanyard' | 'receipt'>(
+    LAB_FEATURES.LANYARD_PASS ? 'lanyard' : 'receipt'
+  );
   const sections = useMemo(
     () => [
       { id: 'about-pass', label: t.aboutRuler[0] },
@@ -854,6 +922,13 @@ export const AboutPage: React.FC<{
     [t.aboutRuler]
   );
 
+  const passToggleCopy: Record<LangCode, { lanyard: string; receipt: string }> = {
+    zh: { lanyard: '3D 挂牌', receipt: '热敏名片' },
+    en: { lanyard: '3D Badge', receipt: 'Receipt' },
+    ja: { lanyard: '3D バッジ', receipt: 'レシート' },
+    fr: { lanyard: 'Badge 3D', receipt: 'Ticket' },
+  };
+
   return (
     <motion.div
       key="page-about"
@@ -861,81 +936,119 @@ export const AboutPage: React.FC<{
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.24 }}
-      className="mx-auto w-full max-w-5xl space-y-5 px-4 pb-40 pt-5 sm:space-y-6 sm:px-8 sm:pb-32 sm:pt-8"
+      className="mx-auto w-full max-w-5xl space-y-12 px-4 pb-44 pt-4 sm:space-y-16 sm:px-8 sm:pb-36 sm:pt-8"
     >
       <MagneticScrollRuler sections={sections} />
 
-      {/* Section 01: Unified Identity Pass + Editorial Profile Overview */}
+      {/* Section 01: Open Editorial Hero — Frameless Hanging 3D Lanyard (Left) + Airy Typographic Profile (Right) */}
       <section
         id="about-pass"
-        className="grid scroll-mt-20 grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch"
+        className="grid scroll-mt-20 grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10"
       >
-        <div className="lg:col-span-5">
-          <Suspense fallback={<WidgetFallback minHeight="min-h-[360px]" />}>
-            <ThermalReceiptCard lang={lang} />
+        <div className="relative flex flex-col lg:col-span-5">
+          <Suspense fallback={<WidgetFallback minHeight="min-h-[430px]" />}>
+            {passMode === 'lanyard' && LAB_FEATURES.LANYARD_PASS ? (
+              <LanyardPass3D lang={lang} />
+            ) : (
+              <ThermalReceiptCard lang={lang} />
+            )}
           </Suspense>
+
+          {LAB_FEATURES.LANYARD_PASS && (
+            <div className="mt-2 flex justify-center">
+              <div className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)]/80 p-0.5 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.tick(700, 0.02);
+                    setPassMode('lanyard');
+                  }}
+                  className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] transition ${
+                    passMode === 'lanyard'
+                      ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                      : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <IdCard className="h-3 w-3" />
+                  <span>{passToggleCopy[lang].lanyard}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.tick(640, 0.02);
+                    setPassMode('receipt');
+                  }}
+                  className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] transition ${
+                    passMode === 'receipt'
+                      ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                      : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <ReceiptText className="h-3 w-3" />
+                  <span>{passToggleCopy[lang].receipt}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="kui-panel flex flex-col justify-between rounded-2xl p-6 lg:col-span-7">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono-ui text-[11px] font-semibold tracking-[0.18em] text-[var(--text-3)]">
-                {t.aboutProfile.badge}
-              </span>
-              <span className="font-mono-ui text-[11px] text-[var(--text-3)]">
-                {t.resume.location}
-              </span>
+        {/* Right 7 Columns: Open Borderless Editorial Profile (no heavy box-in-box clutter) */}
+        <div className="flex flex-col justify-center space-y-6 lg:col-span-7 lg:pl-2">
+          <div className="space-y-3">
+            <div className="font-mono-ui flex items-center gap-3 text-[11px] tracking-[0.18em] text-[var(--text-3)]">
+              <span>{t.aboutProfile.badge}</span>
+              <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
+              <span>{t.resume.location}</span>
             </div>
 
-            <blockquote className="border-l-2 border-[var(--text)] pl-3.5 text-base font-semibold leading-snug text-[var(--text)]">
+            <h1 className="text-2xl font-bold leading-snug tracking-tight text-[var(--text)] sm:text-[30px]">
               “{t.aboutProfile.motto}”
-            </blockquote>
+            </h1>
 
-            <p className="text-xs leading-relaxed text-[var(--text-2)]">
+            <p className="max-w-xl text-sm leading-relaxed text-[var(--text-2)]">
               {t.aboutProfile.bio}
             </p>
-
-            {/* 4 Core Focus Pillars */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {RESUME.focusAreas.map((area) => (
-                <div
-                  key={area.group}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-                >
-                  <div className="font-mono-ui text-[10.5px] font-semibold text-[var(--text)]">
-                    {area.group}
-                  </div>
-                  <div className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-3)]">
-                    {area.items.slice(0, 4).join(' · ')}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Now Strip */}
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
-              <div className="font-mono-ui mb-2 text-[10.5px] font-semibold tracking-wider text-[var(--text-3)]">
-                {t.aboutProfile.nowTitle}
-              </div>
-              <ul className="space-y-1.5">
-                {t.aboutProfile.nowItems.map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-2)]"
-                  >
-                    <span className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-[var(--text)]" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
+          {/* Hairline 2x2 Focus Matrix (no chunky nested boxes) */}
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-y border-[var(--border)] py-5 sm:grid-cols-2">
+            {RESUME.focusAreas.map((area, idx) => (
+              <div key={area.group} className="space-y-1">
+                <div className="font-mono-ui flex items-center gap-2 text-[11px] font-semibold text-[var(--text)]">
+                  <span className="text-[10px] text-[var(--text-3)]">0{idx + 1}</span>
+                  <span>{area.group}</span>
+                </div>
+                <div className="text-xs leading-relaxed text-[var(--text-3)]">
+                  {area.items.slice(0, 4).join(' · ')}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Airy Now Timeline */}
+          <div className="space-y-2">
+            <div className="font-mono-ui text-[10.5px] font-semibold tracking-[0.16em] text-[var(--text-3)]">
+              {t.aboutProfile.nowTitle}
+            </div>
+            <ul className="space-y-1.5">
+              {t.aboutProfile.nowItems.map((item) => (
+                <li
+                  key={item}
+                  className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-2)]"
+                >
+                  <span className="mt-[8px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Clean Primary Action Row */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onAskResume}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--invert-bg)] px-3.5 py-2 text-xs font-medium text-[var(--invert-text)] transition hover:opacity-90"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--invert-bg)] px-4 py-2 text-xs font-medium text-[var(--invert-text)] shadow-sm transition hover:opacity-90"
             >
               <FileText className="h-3.5 w-3.5" />
               {t.aboutProfile.askMeBtn}
@@ -944,7 +1057,7 @@ export const AboutPage: React.FC<{
               href="/resume.pdf"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]/80 px-4 py-2 text-xs text-[var(--text)] backdrop-blur-md transition hover:bg-[var(--surface-hover)]"
             >
               {t.resume.viewPdf}
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -952,7 +1065,7 @@ export const AboutPage: React.FC<{
             <button
               type="button"
               onClick={() => onNavigate('sites')}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-xs text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
             >
               <Globe className="h-3.5 w-3.5" />
               {t.aboutProfile.openSitesBtn}
@@ -961,15 +1074,25 @@ export const AboutPage: React.FC<{
         </div>
       </section>
 
-      {/* Section 02: Full-Width Vector Signature Guestbook */}
-      <section id="about-guestbook" className="scroll-mt-20">
+      {/* Section 02: Vector Signature Guestbook with Clean Editorial Eyebrow */}
+      <section id="about-guestbook" className="scroll-mt-20 space-y-3">
+        <div className="font-mono-ui flex items-center gap-3 text-[10.5px] tracking-[0.18em] text-[var(--text-3)]">
+          <span>02</span>
+          <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
+          <span>{t.aboutRuler[1]}</span>
+        </div>
         <Suspense fallback={<WidgetFallback minHeight="min-h-[280px]" />}>
           <VisitorSignatureWall lang={lang} />
         </Suspense>
       </section>
 
-      {/* Section 03: Full-Width 2D Rigid-Body Physics Wall */}
-      <section id="about-physics" className="scroll-mt-20">
+      {/* Section 03: 2D Rigid-Body Physics Wall with Clean Editorial Eyebrow */}
+      <section id="about-physics" className="scroll-mt-20 space-y-3">
+        <div className="font-mono-ui flex items-center gap-3 text-[10.5px] tracking-[0.18em] text-[var(--text-3)]">
+          <span>03</span>
+          <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
+          <span>{t.aboutRuler[2]}</span>
+        </div>
         <Suspense fallback={<WidgetFallback minHeight="min-h-[280px]" />}>
           <PhysicsBadgeWall lang={lang} />
         </Suspense>

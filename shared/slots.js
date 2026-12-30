@@ -742,20 +742,7 @@ export function resolveSlotsAndRoute(prompt, lang = 'zh') {
     };
   }
 
-  // 6. Slot: Profile & Resume (only when explicitly asking about the site owner or resume)
-  if (/(^me$|林达|林達|林仕逵|linda|站主|博主|作者|简历|resume|\bcv\b|履历|个人介绍|履歴書|プロフィール|profil)/.test(q)) {
-    return {
-      intent: 'resume',
-      slots: { entity: '404_@林达' },
-      tool: 'load_resume("404_@林达")',
-      component: 'ResumeCard',
-      payload: null,
-      action: null,
-      ...L.resume,
-    };
-  }
-
-  // 6.5. Slot: Assistant Self-Identity ("你是谁" / "who are you") — natural intro WITHOUT abruptly dropping ResumeCard
+  // 6. Slot: Assistant Self-Identity ("你是谁" / "who are you") — natural intro WITHOUT dropping ResumeCard
   if (/(你是谁|你叫什么|你是干嘛|你是什么|小葵|kui[\s-]?chan|关于你|介绍.*自己|who are you|what are you|about you|あなたは何者|あなたは誰|君は誰|qui es-tu|tu es qui|présente-toi)/.test(q)) {
     return {
       intent: 'identity',
@@ -765,6 +752,31 @@ export function resolveSlotsAndRoute(prompt, lang = 'zh') {
       payload: null,
       action: null,
       ...L.identity,
+    };
+  }
+
+  // 6.5. Slot: Profile & Resume — ONLY trigger ResumeCard on explicit resume/bio/intro requests,
+  // NOT on casual banter or specific Q&A that merely mentions "林达" (e.g. "你愿意背叛林达吗").
+  const explicitResumeReq =
+    /(^me$|简历|履历|个人介绍|自我介绍|教育背景|实习经历|工作经历|个人简介|\bresume\b|\bcv\b|履歴書|プロフィール|mon cv|son cv)/.test(
+      q
+    ) ||
+    /((介绍|聊聊|说说|认识|了解|看看|查看|附上|展示|给我|who is|introduce|tell me about|about|教えて|présente).{0,10}(林达|林達|林仕逵|linda|站主|博主|作者|404_@))/.test(
+      q
+    ) ||
+    /((林达|林達|林仕逵|linda|站主|博主|作者).{0,6}(是谁|简介|简历|背景|介绍|履历|bio|profile))/.test(
+      q
+    );
+
+  if (explicitResumeReq) {
+    return {
+      intent: 'resume',
+      slots: { entity: '404_@林达' },
+      tool: 'load_resume("404_@林达")',
+      component: 'ResumeCard',
+      payload: null,
+      action: null,
+      ...L.resume,
     };
   }
 

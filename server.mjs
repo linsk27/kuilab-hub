@@ -52,6 +52,9 @@ const MIME = {
   '.ogg': 'audio/ogg',
   '.webm': 'audio/webm',
   '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.wasm': 'application/wasm',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -104,7 +107,16 @@ const server = http.createServer(async (req, res) => {
     } else {
       res.setHeader('Cache-Control', 'public, max-age=3600');
     }
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.statusCode = 503;
+        res.end('Rebuilding assets, please refresh');
+      } else {
+        res.end();
+      }
+    });
+    stream.pipe(res);
   } catch {
     res.statusCode = 500;
     res.end('Internal Server Error');

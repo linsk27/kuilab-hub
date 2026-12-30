@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Aperture,
   ArrowUp,
   ArrowUpRight,
   Briefcase,
@@ -15,6 +16,7 @@ import {
   User,
   Volume2,
   VolumeX,
+  Waves,
   X,
 } from 'lucide-react';
 import { AmbientBackground, type AmbientMode } from './components/AmbientBackground';
@@ -24,11 +26,17 @@ import { FloatingDock } from './components/FloatingDock';
 import { NeuralPointCloud } from './components/NeuralPointCloud';
 import { PersistentMiniGlobe } from './components/PersistentMiniGlobe';
 import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
+import { ContextCursor } from './components/ui/ContextCursor';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
+import { LiquidGlassLens } from './components/ui/LiquidGlassLens';
 import { Magnetic } from './components/ui/Magnetic';
 import { ParticleButton } from './components/ui/ParticleButton';
+import { XiaokuiMascotCompanion } from './components/ui/XiaokuiMascotCompanion';
 import { XiaokuiSketchLoader } from './components/ui/XiaokuiSketchLoader';
-import { ScrambleText } from './components/ScrambleText';
+import { MetallicTitle } from './components/ui/MetallicTitle';
+import { LAB_FEATURES } from './config/labFeatures';
+import { useSmoothScroll } from './hooks/useSmoothScroll';
+import { DEFAULT_FLUID_CONFIG, type FluidShaderConfig } from './utils/fluidShader';
 
 const ChatWorkspace = lazy(() =>
   import('./components/ChatWorkspace').then((m) => ({ default: m.ChatWorkspace }))
@@ -137,6 +145,10 @@ export default function App() {
   );
   const t = TRANSLATIONS[lang];
   const [ambientMode, setAmbientMode] = useState<AmbientMode>('grid');
+  const [fluidConfig, setFluidConfig] = useState<FluidShaderConfig>(DEFAULT_FLUID_CONFIG);
+  const [glassLensOpen, setGlassLensOpen] = useState(false);
+
+  useSmoothScroll(LAB_FEATURES.SMOOTH_SCROLL_PARALLAX);
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     const saved = window.localStorage.getItem('kui-sfx');
@@ -149,6 +161,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMode, setPaletteMode] = useState<'quick' | 'shell'>('quick');
   const [input, setInput] = useState('');
+  const [heroInputFocused, setHeroInputFocused] = useState(false);
   const [articles, setArticles] = useState<ArticleItem[]>(FALLBACK_ARTICLES);
   const [previewModal, setPreviewModal] = useState<{ title: string; url: string } | null>(
     null
@@ -559,11 +572,40 @@ export default function App() {
   const handleCycleAmbient = useCallback(() => {
     sfx.tick(660, 0.028);
     setAmbientMode((m) => {
-      const next = m === 'life' ? 'grid' : m === 'grid' ? 'dots' : 'life';
+      const next: AmbientMode =
+        m === 'grid'
+          ? 'life'
+          : m === 'life'
+            ? 'dots'
+            : m === 'dots' && LAB_FEATURES.FLUID_SHADER_LAB
+              ? 'fluid'
+              : 'grid';
       emitIslandPulse(`${t.header.bgToastPrefix} · ${next.toUpperCase()}`, 'BG');
       return next;
     });
   }, [t.header.bgToastPrefix]);
+
+  const handleToggleGlassLens = useCallback(() => {
+    if (!LAB_FEATURES.LIQUID_GLASS_LENS) return;
+    sfx.tick(720, 0.025);
+    setGlassLensOpen((v) => {
+      const next = !v;
+      emitIslandPulse(next ? 'LIQUID GLASS · ON' : 'LIQUID GLASS · OFF', 'LENS');
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!LAB_FEATURES.LIQUID_GLASS_LENS) return;
+    const onAltG = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        handleToggleGlassLens();
+      }
+    };
+    window.addEventListener('keydown', onAltG);
+    return () => window.removeEventListener('keydown', onAltG);
+  }, [handleToggleGlassLens]);
   const handleToggleSfx = useCallback(() => {
     setSfxEnabled((prev) => {
       const next = !prev;
@@ -609,7 +651,18 @@ export default function App() {
         mode={ambientMode}
         theme={theme}
         paused={route === 'lab' || route === 'sites'}
+        fluidConfig={fluidConfig}
       />
+
+      {/* Smart Context Cursor Pill & Optional Draggable Liquid Glass Lens */}
+      {LAB_FEATURES.CONTEXT_CURSOR && <ContextCursor enabled />}
+      {LAB_FEATURES.LIQUID_GLASS_LENS && (
+        <LiquidGlassLens
+          open={glassLensOpen}
+          lang={lang}
+          onClose={() => setGlassLensOpen(false)}
+        />
+      )}
 
       {/* Clean Subtle Cursor Spotlight (no heavy backdrop-blur collision) */}
       <div
@@ -665,11 +718,28 @@ export default function App() {
                 <LayoutGrid className="h-3 w-3" />
               ) : ambientMode === 'life' ? (
                 <Grid2x2 className="h-3 w-3" />
+              ) : ambientMode === 'fluid' ? (
+                <Waves className="h-3 w-3" />
               ) : (
                 <Sparkles className="h-3 w-3" />
               )}
               <span>{ambientMode}</span>
             </button>
+            {LAB_FEATURES.LIQUID_GLASS_LENS && (
+              <button
+                type="button"
+                onClick={handleToggleGlassLens}
+                title="液态玻璃折射透镜 (Alt+G)"
+                aria-label="Toggle Liquid Glass Lens"
+                className={`hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg border transition sm:flex ${
+                  glassLensOpen
+                    ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                    : 'border-[var(--border)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Aperture className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleToggleSfx}
@@ -734,40 +804,57 @@ export default function App() {
                   <span>{t.heroRole}</span>
                 </motion.div>
 
-                <motion.h1
+                <motion.div
                   initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
                   animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                   transition={{ duration: 0.44, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-                  className="mt-2.5 text-4xl font-bold tracking-[-0.04em] text-[var(--text)] sm:mt-3.5 sm:text-[68px] sm:leading-[1.02]"
+                  className="mt-1.5 sm:mt-2.5"
                 >
-                  <ScrambleText text="KUI LAB" />
-                </motion.h1>
+                  <MetallicTitle text="KUI LAB" theme={theme} />
+                </motion.div>
 
-                {/* Sculpted Architectural Command Bar with Magic-UI-inspired Monochrome Border Beam */}
-                <motion.form
+                {/* Sculpted Architectural Command Bar with Perched Flagship Xiaokui & Border Beam */}
+                <motion.div
                   initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
                   animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                   transition={{ duration: 0.42, delay: 0.11, ease: [0.22, 1, 0.36, 1] }}
-                  onSubmit={handleHeroSubmit}
-                  className="kui-border-beam group relative mt-5 flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md sm:mt-8"
+                  className="relative mt-6 sm:mt-8"
                 >
-                  <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
-                  <input
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder={t.askPlaceholder}
-                    className="w-full bg-transparent py-2 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:text-sm"
-                  />
-                  <ParticleButton
-                    type="submit"
-                    disabled={!input.trim()}
-                    className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--invert-bg)] text-[var(--invert-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-25"
-                    aria-label="Send prompt"
+                  {LAB_FEATURES.XIAOKUI_MASCOT && (
+                    <XiaokuiMascotCompanion
+                      lang={lang}
+                      isTyping={input.trim().length > 0}
+                      isFocused={heroInputFocused}
+                      onQuickChat={(prompt) => {
+                        dismissMeGuide();
+                        ask(prompt);
+                      }}
+                    />
+                  )}
+                  <form
+                    onSubmit={handleHeroSubmit}
+                    className="kui-border-beam group relative flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 shadow-sm transition-all focus-within:border-[var(--text)] focus-within:shadow-md"
                   >
-                    <ArrowUp className="h-4 w-4" />
-                  </ParticleButton>
-                </motion.form>
+                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition-colors group-focus-within:text-[var(--text)]" />
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onFocus={() => setHeroInputFocused(true)}
+                      onBlur={() => setHeroInputFocused(false)}
+                      placeholder={t.askPlaceholder}
+                      className="w-full bg-transparent py-2 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:text-sm"
+                    />
+                    <ParticleButton
+                      type="submit"
+                      disabled={!input.trim()}
+                      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--invert-bg)] text-[var(--invert-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-25"
+                      aria-label="Send prompt"
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </ParticleButton>
+                  </form>
+                </motion.div>
 
                 {/* 3 Whisper-Clean Magnetic Inline Pills */}
                 <motion.div
@@ -842,7 +929,7 @@ export default function App() {
               </div>
 
               {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}
-              <div className="shrink-0">
+              <div className="shrink-0" data-cursor="MORPH">
                 <NeuralPointCloud theme={theme} coreState={effectiveCoreState} size={400} />
               </div>
             </motion.section>
@@ -877,7 +964,19 @@ export default function App() {
               onAskAbout={handleAskFromAnywhere}
             />
           )}
-          {route === 'lab' && <LabPage theme={theme} lang={lang} />}
+          {route === 'lab' && (
+            <LabPage
+              theme={theme}
+              lang={lang}
+              fluidConfig={fluidConfig}
+              isFluidBackdrop={ambientMode === 'fluid'}
+              onChangeFluidConfig={setFluidConfig}
+              onToggleFluidBackdrop={(enable) => {
+                setAmbientMode(enable ? 'fluid' : 'grid');
+                emitIslandPulse(enable ? 'BG · FLUID GL' : 'BG · GRID', 'BG');
+              }}
+            />
+          )}
           {route === 'about' && (
             <AboutPage
               lang={lang}

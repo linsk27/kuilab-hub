@@ -8,6 +8,7 @@ interface InteractiveTiltCardProps {
   tiltMax?: number;
   index?: number;
   layoutId?: string;
+  'data-cursor'?: string;
 }
 
 /**
@@ -21,6 +22,7 @@ export const InteractiveTiltCard: React.FC<InteractiveTiltCardProps> = ({
   tiltMax = 3.2,
   index = 0,
   layoutId,
+  'data-cursor': dataCursor,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const rawRx = useMotionValue(0);
@@ -59,6 +61,7 @@ export const InteractiveTiltCard: React.FC<InteractiveTiltCardProps> = ({
     <motion.div
       ref={ref}
       layoutId={layoutId}
+      data-cursor={dataCursor}
       initial={{ opacity: 0, y: 14, filter: 'blur(3px)' }}
       whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       whileTap={{ scale: 0.988 }}

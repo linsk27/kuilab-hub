@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type {
   AgentAction,
+  AgentPipelineStage,
+  AgentPipelineStepId,
   ChatTurn,
   CoreState,
   GenerativeComponentType,
@@ -24,6 +26,16 @@ export interface TurnCompleteInfo {
 
 const VALID_ROUTES: PageRoute[] = ['home', 'sites', 'projects', 'writing', 'lab', 'about'];
 const VALID_MOODS: VoiceMood[] = ['cheerful', 'excited', 'cozy', 'playful', 'shy'];
+const VALID_STEPS: AgentPipelineStepId[] = ['intent', 'retrieve', 'route', 'generate'];
+
+function createInitialStages(): AgentPipelineStage[] {
+  return [
+    { step: 'intent', status: 'running' },
+    { step: 'retrieve', status: 'pending' },
+    { step: 'route', status: 'pending' },
+    { step: 'generate', status: 'pending' },
+  ];
+}
 
 export function useKuiAgent(
   onAction?: (action: AgentAction) => void,
@@ -62,9 +74,11 @@ export function useKuiAgent(
       abortRef.current = controller;
 
       const id = `t-${Date.now()}`;
+      const startMs = Date.now();
       const newTurn: ChatTurn = {
         id,
         prompt,
+        stages: createInitialStages(),
         mood: 'cheerful',
         tokens: [],
         component: null,
@@ -109,10 +123,18 @@ export function useKuiAgent(
         let buffer = '';
         let completedNotified = false;
 
-        const notifyComplete = () => {
+        const notifyComplete = (serverMs?: number) => {
           if (completedNotified) return;
           completedNotified = true;
-          updateTurn((t) => (t.isStreaming ? { ...t, isStreaming: false } : t));
+          const totalMs = typeof serverMs === 'number' && serverMs > 0 ? serverMs : Date.now() - startMs;
+          updateTurn((t) => ({
+            ...t,
+            isStreaming: false,
+            totalMs,
+            stages: (t.stages || createInitialStages()).map((st) =>
+              st.status === 'done' ? st : { ...st, status: 'done', ms: st.ms ?? totalMs }
+            ),
+          }));
           setCoreState('idle');
           if (collectedText.trim()) {
             onTurnCompleteRef.current?.({
@@ -133,7 +155,43 @@ export function useKuiAgent(
             return;
           }
 
-          if (eventName === 'tool') {
+          if (eventName === 'stage') {
+            const step = String(data.step || '') as AgentPipelineStepId;
+            if (VALID_STEPS.includes(step)) {
+              const nextStatus =
+                data.status === 'done'
+                  ? 'done'
+                  : data.status === 'running'
+                    ? 'running'
+                    : 'pending';
+              updateTurn((t) => {
+                const base = t.stages ? [...t.stages] : createInitialStages();
+                return {
+                  ...t,
+                  stages: base.map((item) =>
+                    item.step === step
+                      ? {
+                          ...item,
+                          status: nextStatus,
+                          detail:
+                            typeof data.detail === 'string' ? data.detail : item.detail,
+                          ms: typeof data.ms === 'number' ? data.ms : item.ms,
+                          docCount:
+                            typeof data.docCount === 'number'
+                              ? data.docCount
+                              : item.docCount,
+                          sources: Array.isArray(data.sources)
+                            ? data.sources.map((s) => String(s))
+                            : item.sources,
+                          model:
+                            typeof data.model === 'string' ? data.model : item.model,
+                        }
+                      : item
+                  ),
+                };
+              });
+            }
+          } else if (eventName === 'tool') {
             updateTurn((t) => ({
               ...t,
               toolName: String(data.name || ''),
@@ -193,7 +251,7 @@ export function useKuiAgent(
               followUps,
             }));
           } else if (eventName === 'done') {
-            notifyComplete();
+            notifyComplete(typeof data.ms === 'number' ? data.ms : undefined);
           }
         };
 

@@ -62,12 +62,26 @@ export interface RouteGuide {
   route: PageRoute;
 }
 
+export type AgentPipelineStepId = 'intent' | 'retrieve' | 'route' | 'generate';
+
+export interface AgentPipelineStage {
+  step: AgentPipelineStepId;
+  status: 'pending' | 'running' | 'done';
+  detail?: string;
+  ms?: number;
+  docCount?: number;
+  sources?: string[];
+  model?: string;
+}
+
 export interface ChatTurn {
   id: string;
   prompt: string;
   toolName?: string;
   toolStatus?: 'running' | 'done';
   toolMs?: number;
+  stages?: AgentPipelineStage[];
+  totalMs?: number;
   mood?: VoiceMood;
   tokens: string[];
   component: GenerativeComponentType | null;

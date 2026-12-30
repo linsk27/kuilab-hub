@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
+            if (id.includes('three')) return 'three-vendor';
             if (id.includes('framer-motion')) return 'motion';
             if (id.includes('cobe')) return 'globe';
             if (id.includes('lucide-react')) return 'icons';

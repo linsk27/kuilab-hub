@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUp, ArrowUpRight, Check, Square, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, Square, Volume2 } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, ChatTurn, LangCode, PageRoute, VoiceMood } from '../types/kui';
 import { GenerativeBlocks } from './GenerativeBlocks';
+import { AgentPipelineCard } from './ui/AgentPipelineCard';
 
 interface ChatWorkspaceProps {
   turns: ChatTurn[];
@@ -279,67 +280,52 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
             {/* AI Turn */}
             <div className="space-y-2.5">
-              {turn.toolName &&
-                (turn.toolStatus === 'running' ? (
-                  <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5">
-                    <span className="font-mono-ui text-[10px] text-[var(--text-2)] sm:text-[10.5px]">
-                      Prompt
-                    </span>
-                    <span className="kui-rag-beam relative h-[2px] w-5 overflow-hidden rounded-full bg-[var(--border)] sm:w-7" />
-                    <span className="font-mono-ui text-[10px] font-medium text-[var(--text)] sm:text-[10.5px]">
-                      KB
-                    </span>
-                    <span className="kui-rag-beam relative h-[2px] w-5 overflow-hidden rounded-full bg-[var(--border)] sm:w-7" />
-                    <span className="font-mono-ui ai-shimmer max-w-[160px] truncate text-[10px] sm:max-w-none sm:text-[10.5px]">
-                      {turn.toolName}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 sm:gap-2 sm:px-3">
-                    <Check className="h-3 w-3 shrink-0 text-[var(--text-2)]" />
-                    <span className="font-mono-ui truncate text-[10px] text-[var(--text-2)] sm:text-[11px]">
-                      {turn.toolName}
-                    </span>
-                    {turn.toolMs ? (
-                      <span className="font-mono-ui shrink-0 text-[9.5px] text-[var(--text-3)] sm:text-[10px]">
-                        {turn.toolMs}ms
-                      </span>
-                    ) : null}
-                  </div>
-                ))}
+              {(turn.stages || turn.toolName) && (
+                <AgentPipelineCard
+                  stages={turn.stages}
+                  toolName={turn.toolName}
+                  toolMs={turn.toolMs}
+                  totalMs={turn.totalMs}
+                  isStreaming={turn.isStreaming}
+                  hasTokens={turn.tokens.length > 0}
+                  lang={lang}
+                />
+              )}
 
               {/* Subtle frosted bubble on mobile for crisp readability over LIFE canvas; open editorial prose on desktop */}
-              <div className="rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)]/92 px-3.5 py-3 shadow-xs backdrop-blur-md sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
-                {turn.tokens.length === 0 && turn.isStreaming ? (
-                  <span className="ai-shimmer text-[13.5px] sm:text-sm">{t.chat.thinking}</span>
-                ) : (
-                  <StreamingTokens tokens={turn.tokens} isStreaming={turn.isStreaming} />
-                )}
+              {(turn.tokens.length > 0 || !(turn.stages || turn.toolName)) && (
+                <div className="rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)]/92 px-3.5 py-3 shadow-xs backdrop-blur-md sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
+                  {turn.tokens.length === 0 && turn.isStreaming ? (
+                    <span className="ai-shimmer text-[13.5px] sm:text-sm">{t.chat.thinking}</span>
+                  ) : (
+                    <StreamingTokens tokens={turn.tokens} isStreaming={turn.isStreaming} />
+                  )}
 
-                {enableReadAloud && !turn.isStreaming && turn.tokens.length > 0 && (
-                  <div className="mt-2 flex items-center justify-end sm:justify-start">
-                    {speakingTurnId === turn.id ? (
-                      <button
-                        type="button"
-                        onClick={onStopSpeaking}
-                        className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--invert-text)] transition hover:opacity-90"
-                      >
-                        <Square className="h-2.5 w-2.5 fill-current" />
-                        <span>{t.voice.stopReading}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onSpeakTurn(turn.id, turn.tokens.join(''), turn.mood)}
-                        className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10.5px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-                      >
-                        <Volume2 className="h-3 w-3" />
-                        <span>{t.voice.readAloud}</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                  {enableReadAloud && !turn.isStreaming && turn.tokens.length > 0 && (
+                    <div className="mt-2 flex items-center justify-end sm:justify-start">
+                      {speakingTurnId === turn.id ? (
+                        <button
+                          type="button"
+                          onClick={onStopSpeaking}
+                          className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--invert-text)] transition hover:opacity-90"
+                        >
+                          <Square className="h-2.5 w-2.5 fill-current" />
+                          <span>{t.voice.stopReading}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSpeakTurn(turn.id, turn.tokens.join(''), turn.mood)}
+                          className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10.5px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                        >
+                          <Volume2 className="h-3 w-3" />
+                          <span>{t.voice.readAloud}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {turn.component && (
                 <GenerativeBlocks

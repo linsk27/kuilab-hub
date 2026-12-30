@@ -243,6 +243,17 @@ export async function handleAgentRequest(req, res) {
     name: `${modelTag} · sync_kb & ${slotResult.tool}`,
     status: 'running',
   });
+  sendSSE(res, 'stage', {
+    step: 'intent',
+    status: 'done',
+    detail: slotResult.intent || 'general',
+    ms: Math.max(1, Date.now() - t0),
+  });
+  sendSSE(res, 'stage', {
+    step: 'retrieve',
+    status: 'running',
+    detail: 'sync_kb',
+  });
 
   const defaultMood =
     slotResult.intent === 'emotion'
@@ -305,6 +316,32 @@ export async function handleAgentRequest(req, res) {
       ? `kb(rss:${kbStats.rssCount},gh:${kbStats.githubCount})`
       : `kb(${kbChunks.length})`;
 
+  const topSources = kbChunks
+    .slice(0, 3)
+    .map((c) => String(c?.title || c?.source || c?.id || '').trim())
+    .filter(Boolean);
+
+  sendSSE(res, 'stage', {
+    step: 'retrieve',
+    status: 'done',
+    detail: liveBadge,
+    docCount: kbChunks.length,
+    sources: topSources,
+    ms: Math.max(1, Date.now() - t0),
+  });
+  sendSSE(res, 'stage', {
+    step: 'route',
+    status: 'done',
+    detail: slotResult.component || slotResult.action?.type || 'prose',
+    model: modelTag,
+    ms: Math.max(1, Date.now() - t0),
+  });
+  sendSSE(res, 'stage', {
+    step: 'generate',
+    status: 'running',
+    model: modelTag,
+  });
+
   const usedModel = await streamLiveLLM(
     prompt,
     history,
@@ -317,6 +354,12 @@ export async function handleAgentRequest(req, res) {
   );
 
   if (usedModel) {
+    sendSSE(res, 'stage', {
+      step: 'generate',
+      status: 'done',
+      model: usedModel,
+      ms: Date.now() - t0,
+    });
     sendSSE(res, 'tool', {
       name: `${usedModel} · ${liveBadge} · ${slotResult.tool}`,
       status: 'done',
@@ -324,6 +367,12 @@ export async function handleAgentRequest(req, res) {
     });
   } else {
     await wait(160);
+    sendSSE(res, 'stage', {
+      step: 'generate',
+      status: 'done',
+      model: 'local',
+      ms: Date.now() - t0,
+    });
     sendSSE(res, 'tool', {
       name: `${liveBadge} · ${slotResult.tool}`,
       status: 'done',

@@ -1,12 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import type { ThemeMode } from '../types/kui';
+import {
+  DEFAULT_FLUID_CONFIG,
+  mountFluidShader,
+  type FluidShaderConfig,
+  type FluidShaderController,
+} from '../utils/fluidShader';
 
-export type AmbientMode = 'grid' | 'life' | 'dots';
+export type AmbientMode = 'grid' | 'life' | 'dots' | 'fluid';
 
 interface AmbientBackgroundProps {
   mode: AmbientMode;
   theme: ThemeMode;
   paused?: boolean;
+  fluidConfig?: FluidShaderConfig;
 }
 
 interface Beam {
@@ -27,16 +34,48 @@ const AmbientBackgroundInner: React.FC<AmbientBackgroundProps> = ({
   mode,
   theme,
   paused = false,
+  fluidConfig = DEFAULT_FLUID_CONFIG,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fluidCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fluidCtrlRef = useRef<FluidShaderController | null>(null);
   const cfgRef = useRef({ mode, theme, paused });
 
   useEffect(() => {
     cfgRef.current = { mode, theme, paused };
+    fluidCtrlRef.current?.setPaused(paused);
   }, [mode, theme, paused]);
 
+  // Dedicated lightweight WebGL Fluid Backdrop when mode === 'fluid'
   useEffect(() => {
-    if (mode === 'dots') return;
+    if (mode !== 'fluid') return;
+    const canvas = fluidCanvasRef.current;
+    if (!canvas) return;
+    const ctrl = mountFluidShader(canvas, fluidConfig, theme === 'dark', true);
+    fluidCtrlRef.current = ctrl;
+
+    const onMove = (e: PointerEvent) => {
+      ctrl?.setMouse(
+        e.clientX / Math.max(1, window.innerWidth),
+        e.clientY / Math.max(1, window.innerHeight)
+      );
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      ctrl?.dispose();
+      fluidCtrlRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'fluid') return;
+    fluidCtrlRef.current?.updateConfig(fluidConfig, theme === 'dark', true);
+  }, [mode, fluidConfig, theme]);
+
+  useEffect(() => {
+    if (mode === 'dots' || mode === 'fluid') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -263,6 +302,16 @@ const AmbientBackgroundInner: React.FC<AmbientBackgroundProps> = ({
   }, [mode, theme]);
 
   if (mode === 'dots') return null;
+
+  if (mode === 'fluid') {
+    return (
+      <canvas
+        ref={fluidCanvasRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+      />
+    );
+  }
 
   return (
     <canvas
