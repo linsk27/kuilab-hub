@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { LangCode } from '../../types/kui';
 
 interface XiaokuiSketchLoaderProps {
@@ -15,9 +15,131 @@ const DEFAULT_LABELS: Record<LangCode, string> = {
   fr: 'Kui-chan dessine…',
 };
 
+const TEXTURE_URL = '/xiaokui-sketch.jpg';
+
+// Shared preloaded image singleton so every loader instance renders on Frame 1
+let sharedImg: HTMLImageElement | null = null;
+let sharedReady = false;
+const readyListeners = new Set<() => void>();
+
+function ensureXiaokuiTexture(onReady: () => void): HTMLImageElement | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedImg) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = TEXTURE_URL;
+    img.onload = () => {
+      sharedReady = true;
+      readyListeners.forEach((fn) => fn());
+      readyListeners.clear();
+    };
+    sharedImg = img;
+  }
+  if (sharedReady && sharedImg.naturalWidth > 0) {
+    onReady();
+  } else {
+    readyListeners.add(onReady);
+  }
+  return sharedImg;
+}
+
+// Low-poly perimeter crystal facets (normalized 0..1 coordinates) for 3D sculptural depth
+const POLY_FACETS: [number, number][][] = [
+  [[0, 0], [0.22, 0], [0.11, 0.24]],
+  [[0, 0], [0.11, 0.24], [0, 0.38]],
+  [[0.22, 0], [0.36, 0], [0.11, 0.24]],
+  [[0, 0.62], [0.13, 0.8], [0, 1]],
+  [[0, 1], [0.13, 0.8], [0.24, 1]],
+  [[0.78, 0], [1, 0], [0.89, 0.22]],
+  [[1, 0], [1, 0.36], [0.89, 0.22]],
+  [[0.88, 0.76], [1, 0.64], [1, 1]],
+  [[0.76, 1], [0.88, 0.76], [1, 1]],
+];
+
+interface SparkleShard {
+  phase: number;
+  speed: number;
+  ox: number;
+  oy: number;
+  driftX: number;
+  driftY: number;
+  size: number;
+  kind: 'star' | 'poly';
+}
+
+const SHARDS: SparkleShard[] = [
+  { phase: 0.0, speed: 0.52, ox: 0.385, oy: 0.495, driftX: -0.025, driftY: -0.14, size: 7.5, kind: 'star' },
+  { phase: 0.28, speed: 0.44, ox: 0.365, oy: 0.455, driftX: -0.045, driftY: -0.12, size: 5.5, kind: 'poly' },
+  { phase: 0.54, speed: 0.58, ox: 0.41, oy: 0.47, driftX: 0.018, driftY: -0.15, size: 6.2, kind: 'star' },
+  { phase: 0.76, speed: 0.48, ox: 0.34, oy: 0.53, driftX: -0.03, driftY: -0.11, size: 6.0, kind: 'poly' },
+  { phase: 0.14, speed: 0.38, ox: 0.28, oy: 0.58, driftX: -0.02, driftY: -0.09, size: 5.2, kind: 'poly' },
+  { phase: 0.64, speed: 0.41, ox: 0.425, oy: 0.42, driftX: 0.025, driftY: -0.1, size: 4.8, kind: 'star' },
+];
+
+function drawFourPointStar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  alpha: number
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  const inner = r * 0.28;
+  for (let i = 0; i < 8; i++) {
+    const rad = (i * Math.PI) / 4;
+    const dist = i % 2 === 0 ? r : inner;
+    const px = Math.cos(rad) * dist;
+    const py = Math.sin(rad) * dist;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = `rgba(255, 224, 150, ${alpha})`;
+  ctx.shadowColor = 'rgba(255, 206, 108, 0.9)';
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLowPolyShard(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  rot: number,
+  alpha: number
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  // Left bright facet
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(r * 0.68, 0);
+  ctx.lineTo(0, r * 0.85);
+  ctx.closePath();
+  ctx.fillStyle = `rgba(255, 240, 205, ${alpha * 0.72})`;
+  ctx.fill();
+  // Right shaded facet
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(-r * 0.68, 0);
+  ctx.lineTo(0, r * 0.85);
+  ctx.closePath();
+  ctx.fillStyle = `rgba(220, 226, 240, ${alpha * 0.42})`;
+  ctx.fill();
+  ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.65})`;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
- * Original 2D Chibi Anime Mascot "小葵 (Kui-chan)" Live Sketching Loader.
- * Pure inline SVG + GPU CSS keyframes (0ms load, zero network dependency, adapts to light & graphite dark themes).
+ * Dimensional Polygonal Canvas + Cel-Shaded 2D Anime Xiaokui Texture Loader.
+ * Renders the generated Xiaokui easel artwork inside a chamfered low-poly canvas frame
+ * with real-time faceted rim lighting, 2.5D breathing parallax, and glowing brush-tip magic.
  */
 export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
   variant = 'compact',
@@ -26,372 +148,278 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
   className = '',
 }) => {
   const caption = label || DEFAULT_LABELS[lang] || DEFAULT_LABELS.zh;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (variant === 'mini') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let disposed = false;
+    let lastWidth = 0;
+    let lastHeight = 0;
+
+    const img = ensureXiaokuiTexture(() => {
+      // image ready; next rAF draws immediately
+    });
+
+    const syncSize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(120, Math.round(rect.width));
+      const h = Math.max(90, Math.round(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (w !== lastWidth || h !== lastHeight) {
+        lastWidth = w;
+        lastHeight = h;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      return { w, h };
+    };
+
+    const draw = (now: number) => {
+      if (disposed) return;
+      rafId = window.requestAnimationFrame(draw);
+      if (document.hidden) return;
+
+      const { w, h } = syncSize();
+      const t = now * 0.001;
+
+      // 1. Deep graphite studio base
+      const baseGrad = ctx.createLinearGradient(0, 0, w, h);
+      baseGrad.addColorStop(0, '#2a2d34');
+      baseGrad.addColorStop(0.55, '#343841');
+      baseGrad.addColorStop(1, '#23262c');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Render 2D cel-shaded Xiaokui anime texture with gentle 2.5D breathing & cursor parallax
+      if (img && img.complete && img.naturalWidth > 0) {
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const boxAspect = w / h;
+        const breath = 1.03 + Math.sin(t * 1.45) * 0.012;
+
+        let drawW: number;
+        let drawH: number;
+        if (boxAspect > imgAspect) {
+          drawW = w * breath;
+          drawH = drawW / imgAspect;
+        } else {
+          drawH = h * breath;
+          drawW = drawH * imgAspect;
+        }
+
+        const panX = pointerRef.current.x * -7 + Math.sin(t * 0.9) * 2.2;
+        const panY = pointerRef.current.y * -5 + Math.cos(t * 1.2) * 1.8;
+        const dx = (w - drawW) * 0.5 + panX;
+        const dy = (h - drawH) * 0.5 + panY;
+
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+
+        // 3. Animated glowing brush-tip light + easel shimmer right at Xiaokui's paintbrush tip
+        const brushX = dx + drawW * 0.395;
+        const brushY = dy + drawH * 0.502;
+        const pulse = 0.65 + 0.35 * Math.sin(t * 4.2);
+
+        const tipGlow = ctx.createRadialGradient(
+          brushX,
+          brushY,
+          1,
+          brushX,
+          brushY,
+          Math.max(22, drawW * 0.075)
+        );
+        tipGlow.addColorStop(0, `rgba(255, 224, 140, ${0.52 * pulse})`);
+        tipGlow.addColorStop(0.45, `rgba(255, 198, 92, ${0.22 * pulse})`);
+        tipGlow.addColorStop(1, 'rgba(255, 198, 92, 0)');
+        ctx.fillStyle = tipGlow;
+        ctx.beginPath();
+        ctx.arc(brushX, brushY, Math.max(22, drawW * 0.075), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Live glowing golden stroke arc flowing off the paintbrush across the easel
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 228, 158, ${0.42 + 0.35 * Math.sin(t * 3.4)})`;
+        ctx.lineWidth = Math.max(1.5, drawW * 0.0032);
+        ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(255, 204, 102, 0.85)';
+        ctx.shadowBlur = 9;
+        const waveShift = Math.sin(t * 2.6) * drawW * 0.012;
+        ctx.beginPath();
+        ctx.moveTo(dx + drawW * 0.31, dy + drawH * 0.53);
+        ctx.quadraticCurveTo(
+          dx + drawW * 0.355,
+          dy + drawH * 0.485 + waveShift,
+          brushX,
+          brushY
+        );
+        ctx.stroke();
+        ctx.restore();
+
+        // Floating 3D low-poly shards & golden sparkles rising from brush tip
+        for (const s of SHARDS) {
+          const life = (t * s.speed + s.phase) % 1;
+          const alpha = Math.sin(life * Math.PI);
+          if (alpha <= 0.02) continue;
+          const sx = dx + drawW * (s.ox + s.driftX * life + Math.sin(t * 2 + s.phase * 6) * 0.006);
+          const sy = dy + drawH * (s.oy + s.driftY * life);
+          const scale = (drawW / 460) * (0.75 + 0.35 * alpha);
+          if (s.kind === 'star') {
+            drawFourPointStar(ctx, sx, sy, s.size * scale, alpha * 0.92);
+          } else {
+            drawLowPolyShard(ctx, sx, sy, s.size * scale, t * 1.4 + s.phase * 5, alpha * 0.85);
+          }
+        }
+      }
+
+      // 4. Dynamic Low-Poly Perimeter Crystal Facets (catches orbiting virtual 3D studio light)
+      const lightX = 0.5 + Math.cos(t * 0.95) * 0.55;
+      const lightY = 0.5 + Math.sin(t * 0.75) * 0.55;
+      for (let i = 0; i < POLY_FACETS.length; i++) {
+        const tri = POLY_FACETS[i];
+        const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3;
+        const cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+        const dist = Math.hypot(cx - lightX, cy - lightY);
+        const lum = Math.max(0, 1 - dist * 0.95);
+
+        ctx.beginPath();
+        ctx.moveTo(tri[0][0] * w, tri[0][1] * h);
+        ctx.lineTo(tri[1][0] * w, tri[1][1] * h);
+        ctx.lineTo(tri[2][0] * w, tri[2][1] * h);
+        ctx.closePath();
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.015 + lum * 0.075).toFixed(3)})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.05 + lum * 0.14).toFixed(3)})`;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+
+      // 5. Diagonal Specular Gloss Sweep across the polygonal stage
+      const sweepPos = ((t * 0.42) % 1.8) - 0.4;
+      const sx = sweepPos * w;
+      const gloss = ctx.createLinearGradient(sx - w * 0.18, 0, sx + w * 0.18, h * 0.45);
+      gloss.addColorStop(0, 'rgba(255,255,255,0)');
+      gloss.addColorStop(0.5, 'rgba(255,255,255,0.065)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss;
+      ctx.fillRect(0, 0, w, h);
+
+      // 6. Crisp Inner Chamfered Polygonal Wireframe Rim
+      const cut = Math.min(16, Math.round(Math.min(w, h) * 0.08));
+      ctx.beginPath();
+      ctx.moveTo(cut + 1, 1);
+      ctx.lineTo(w - cut - 1, 1);
+      ctx.lineTo(w - 1, cut + 1);
+      ctx.lineTo(w - 1, h - cut - 1);
+      ctx.lineTo(w - cut - 1, h - 1);
+      ctx.lineTo(cut + 1, h - 1);
+      ctx.lineTo(1, h - cut - 1);
+      ctx.lineTo(1, cut + 1);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    };
+
+    rafId = window.requestAnimationFrame(draw);
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [variant]);
 
   if (variant === 'mini') {
     return (
       <div
-        className={`flex h-full w-full items-center justify-center bg-[var(--surface-solid)] ${className}`}
+        className={`relative h-full w-full overflow-hidden bg-[#2b2e35] ${className}`}
         aria-label={caption}
       >
-        <svg
-          viewBox="0 0 120 96"
-          className="h-12 w-14 overflow-visible text-[var(--text)]"
-          fill="none"
+        <img
+          src={TEXTURE_URL}
+          alt={caption}
+          className="h-full w-full scale-110 object-cover object-center opacity-90"
+        />
+        <div
           aria-hidden="true"
-        >
-          {/* Mini Easel */}
-          <g className="kui-bob">
-            <rect
-              x="66"
-              y="26"
-              width="36"
-              height="44"
-              rx="6"
-              fill="var(--bg)"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeOpacity="0.72"
-            />
-            <path
-              d="M74 52 C79 40, 84 44, 88 38 C91 45, 94 49, 96 52"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              className="kui-draw-stroke"
-            />
-            {/* Mini Chibi Head */}
-            <circle
-              cx="36"
-              cy="44"
-              r="18"
-              fill="var(--bg)"
-              stroke="currentColor"
-              strokeWidth="2.4"
-            />
-            {/* Ahoge */}
-            <path
-              d="M36 26 C33 17, 43 16, 42 23"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              className="kui-ahoge"
-            />
-            {/* Eyes */}
-            <g className="kui-blink">
-              <circle cx="31" cy="45" r="2.2" fill="currentColor" />
-              <circle cx="42" cy="45" r="2.2" fill="currentColor" />
-            </g>
-            {/* Sketching Hand + Pen */}
-            <g className="kui-sketch-arm">
-              <path
-                d="M50 54 L76 44"
-                stroke="currentColor"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-              />
-              <circle cx="77" cy="43.5" r="2" fill="currentColor" />
-            </g>
-          </g>
-        </svg>
+          className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/35 via-transparent to-amber-200/15"
+        />
       </div>
     );
   }
 
-  const svgSize = variant === 'full' ? 'w-44 h-36 sm:w-52 sm:h-40' : 'w-36 h-28 sm:w-40 sm:h-32';
+  const polyClipStyle: React.CSSProperties = {
+    clipPath:
+      'polygon(16px 0%, calc(100% - 16px) 0%, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0% calc(100% - 16px), 0% 16px)',
+  };
 
+  if (variant === 'full') {
+    return (
+      <div
+        className={`flex w-full flex-col items-center justify-center gap-3.5 px-4 py-7 select-none ${className}`}
+        role="status"
+        aria-label={caption}
+      >
+        {/* Sculptural 3D Chamfered Polygonal Canvas Frame */}
+        <div
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            pointerRef.current = {
+              x: ((e.clientX - r.left) / r.width - 0.5) * 2,
+              y: ((e.clientY - r.top) / r.height - 0.5) * 2,
+            };
+          }}
+          onPointerLeave={() => {
+            pointerRef.current = { x: 0, y: 0 };
+          }}
+          className="relative aspect-[16/9] w-full max-w-[368px] drop-shadow-[0_18px_36px_rgba(0,0,0,0.34)]"
+        >
+          <div style={polyClipStyle} className="relative h-full w-full overflow-hidden bg-[#2b2e35]">
+            <canvas ref={canvasRef} className="block h-full w-full" />
+          </div>
+        </div>
+
+        {/* Frosted Status Pill */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 shadow-xs backdrop-blur-md">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-300 opacity-75" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-amber-300" />
+          </span>
+          <span className="font-mono-ui ai-shimmer text-[11px] tracking-[0.12em]">
+            {caption}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Compact variant: fills cover card containers edge-to-edge with dimensional polygonal texture canvas
   return (
     <div
-      className={`bg-dot-matrix relative flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden bg-[var(--surface-solid)] px-3 py-4 select-none ${className}`}
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        pointerRef.current = {
+          x: ((e.clientX - r.left) / r.width - 0.5) * 2,
+          y: ((e.clientY - r.top) / r.height - 0.5) * 2,
+        };
+      }}
+      onPointerLeave={() => {
+        pointerRef.current = { x: 0, y: 0 };
+      }}
+      className={`relative h-full w-full overflow-hidden bg-[#2b2e35] select-none ${className}`}
       role="status"
       aria-label={caption}
     >
-      {/* Soft Monochrome Ambient Halo */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute h-32 w-32 rounded-full opacity-20 blur-2xl"
-        style={{ background: 'var(--text)' }}
-      />
-
-      <svg
-        viewBox="0 0 220 164"
-        className={`relative z-10 overflow-visible text-[var(--text)] ${svgSize}`}
-        fill="none"
-        aria-hidden="true"
-      >
-        {/* Ground Soft Shadow */}
-        <ellipse
-          cx="112"
-          cy="148"
-          rx="74"
-          ry="7"
-          fill="currentColor"
-          fillOpacity="0.11"
-        />
-
-        {/* === RIGHT SIDE: Wooden / Studio Drawing Easel === */}
-        <g>
-          {/* Easel Legs */}
-          <path
-            d="M142 114 L132 146 M174 114 L184 146 M158 114 L158 144"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeOpacity="0.58"
-          />
-          {/* Easel Top Peg */}
-          <path
-            d="M158 28 L158 38"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeOpacity="0.65"
-          />
-          {/* Tilted Canvas Board */}
-          <g transform="rotate(4 158 76)">
-            <rect
-              x="120"
-              y="36"
-              width="76"
-              height="80"
-              rx="10"
-              fill="var(--bg)"
-              stroke="currentColor"
-              strokeWidth="2.6"
-            />
-            {/* Inner Drawing Frame */}
-            <rect
-              x="128"
-              y="44"
-              width="60"
-              height="62"
-              rx="5"
-              fill="var(--surface-solid)"
-              fillOpacity="0.55"
-              stroke="currentColor"
-              strokeWidth="1.2"
-              strokeOpacity="0.24"
-            />
-            {/* Live Self-Drawing Ink Art (Mountains + Sun + Starry Wave) */}
-            <path
-              d="M134 92 L147 72 L157 84 L167 66 L182 92"
-              stroke="currentColor"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="kui-draw-stroke"
-            />
-            <circle
-              cx="144"
-              cy="58"
-              r="5.5"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="kui-draw-stroke-delay"
-            />
-            <path
-              d="M135 98 Q158 94 181 98"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeOpacity="0.48"
-              className="kui-draw-stroke-delay"
-            />
-          </g>
-          {/* Easel Bottom Ledge */}
-          <rect
-            x="116"
-            y="112"
-            width="84"
-            height="6"
-            rx="3"
-            fill="var(--bg)"
-            stroke="currentColor"
-            strokeWidth="2.2"
-          />
-        </g>
-
-        {/* === LEFT SIDE: 2D Chibi Anime Xiaokui (小葵) === */}
-        <g className="kui-bob">
-          {/* Back Twin-Tails (Left & Right bouncy anime side-tails) */}
-          <path
-            d="M44 76 C26 78, 22 104, 34 114 C42 110, 44 96, 48 86 Z"
-            fill="var(--surface-hover)"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M96 74 C112 76, 114 98, 104 108 C97 104, 96 92, 92 84 Z"
-            fill="var(--surface-hover)"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-
-          {/* Cute Micro-Chuuni Capelet & Hoodie Body */}
-          <path
-            d="M52 104 C46 118, 44 134, 48 144 L94 144 C98 134, 96 118, 88 104 Z"
-            fill="var(--bg)"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
-          {/* Little Collar Ribbon */}
-          <path
-            d="M62 106 L71 114 L80 106"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M71 114 L66 123 M71 114 L76 123"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-
-          {/* Left Resting Hand Holding Mini Palette */}
-          <ellipse
-            cx="46"
-            cy="124"
-            rx="11"
-            ry="7.5"
-            transform="rotate(-16 46 124)"
-            fill="var(--bg)"
-            stroke="currentColor"
-            strokeWidth="2.1"
-          />
-          <circle cx="42" cy="123" r="1.7" fill="currentColor" fillOpacity="0.85" />
-          <circle cx="47" cy="121" r="1.7" fill="currentColor" fillOpacity="0.55" />
-          <circle cx="51" cy="125" r="1.7" fill="currentColor" fillOpacity="0.35" />
-
-          {/* Chibi Head Base */}
-          <ellipse
-            cx="70"
-            cy="72"
-            rx="30"
-            ry="27.5"
-            fill="var(--bg)"
-            stroke="currentColor"
-            strokeWidth="2.6"
-          />
-
-          {/* Soft Anime Hair Cap & Swept Bangs */}
-          <path
-            d="M40 70 C40 46, 56 38, 71 38 C87 38, 100 47, 100 70 C95 62, 90 56, 84 62 C80 54, 75 51, 70 61 C65 51, 59 54, 55 62 C50 56, 45 62, 40 70 Z"
-            fill="var(--surface-hover)"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-
-          {/* Signature Bouncy Ahoge (呆毛) */}
-          <path
-            d="M70 39 C64 23, 81 20, 82 32 C82 36, 76 38, 73 39"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            className="kui-ahoge"
-          />
-
-          {/* Signature Little 4-Point Sunflower / Star Hairpin (小葵徽章) */}
-          <g transform="translate(89 51)">
-            <path
-              d="M0 -6 L1.8 -1.8 L6 0 L1.8 1.8 L0 6 L-1.8 1.8 L-6 0 L-1.8 -1.8 Z"
-              fill="currentColor"
-            />
-          </g>
-
-          {/* Expressive Sparkling Anime Eyes (with Blink!) */}
-          <g className="kui-blink">
-            {/* Left Eye */}
-            <ellipse cx="59" cy="76" rx="4.4" ry="5.5" fill="currentColor" />
-            <circle cx="57.6" cy="74.2" r="1.7" fill="var(--bg)" />
-            <circle cx="60.4" cy="78.2" r="0.9" fill="var(--bg)" />
-            {/* Right Eye (glancing joyfully toward canvas!) */}
-            <ellipse cx="83" cy="76" rx="4.4" ry="5.5" fill="currentColor" />
-            <circle cx="81.6" cy="74.2" r="1.7" fill="var(--bg)" />
-            <circle cx="84.4" cy="78.2" r="0.9" fill="var(--bg)" />
-          </g>
-
-          {/* Rosy Kawaii Cheek Blush */}
-          <ellipse cx="51" cy="83.5" rx="4.5" ry="2.2" fill="#f48fb1" fillOpacity="0.45" />
-          <ellipse cx="90" cy="83.5" rx="4.5" ry="2.2" fill="#f48fb1" fillOpacity="0.45" />
-
-          {/* Happy Cat-Like Smile ("ω" expression) */}
-          <path
-            d="M66.5 85 C68.2 87.5, 70.3 87.5, 71.5 85.4 C72.7 87.5, 74.8 87.5, 76.5 85"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* Right Sketching Arm + Magic Stylus Brush */}
-          <g className="kui-sketch-arm">
-            {/* Arm Sleeve */}
-            <path
-              d="M87 112 C99 109, 108 101, 114 93"
-              stroke="currentColor"
-              strokeWidth="6.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M87 112 C99 109, 108 101, 114 93"
-              stroke="var(--bg)"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-            />
-            {/* Hand */}
-            <circle
-              cx="116"
-              cy="91"
-              r="4.2"
-              fill="var(--bg)"
-              stroke="currentColor"
-              strokeWidth="2.1"
-            />
-            {/* Paintbrush / Stylus */}
-            <path
-              d="M111 95 L138 76"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-            <path
-              d="M137 77 L144 72"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </g>
-        </g>
-
-        {/* === FLOATING MAGIC SPARKLES AROUND BRUSH TIP === */}
-        <g className="kui-sparkle-1">
-          <path
-            d="M148 56 L149.8 60.2 L154 62 L149.8 63.8 L148 68 L146.2 63.8 L142 62 L146.2 60.2 Z"
-            fill="currentColor"
-            fillOpacity="0.85"
-          />
-        </g>
-        <g className="kui-sparkle-2">
-          <path
-            d="M118 44 L119.2 46.8 L122 48 L119.2 49.2 L118 52 L116.8 49.2 L114 48 L116.8 46.8 Z"
-            fill="currentColor"
-            fillOpacity="0.65"
-          />
-        </g>
-        <g className="kui-sparkle-3">
-          <circle cx="196" cy="48" r="2.2" fill="currentColor" fillOpacity="0.55" />
-        </g>
-      </svg>
-
-      {/* Cozy Caption */}
-      <div className="relative z-10 flex items-center gap-1.5">
-        <span className="font-mono-ui ai-shimmer text-[11px] tracking-[0.12em]">
-          {caption}
+      <canvas ref={canvasRef} className="block h-full w-full" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center px-3">
+        <span className="font-mono-ui inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/52 px-2.5 py-0.5 text-[10px] tracking-[0.1em] text-white/90 backdrop-blur-md">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
+          <span>{caption}</span>
         </span>
       </div>
     </div>
