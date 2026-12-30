@@ -15,7 +15,7 @@ const DEFAULT_LABELS: Record<LangCode, string> = {
   fr: 'Kui-chan dessine…',
 };
 
-const TEXTURE_URL = '/xiaokui-sketch.jpg';
+const TEXTURE_URL = '/xiaokui-sketch.jpg?v=2';
 
 // Shared preloaded image singleton so every loader instance renders on Frame 1
 let sharedImg: HTMLImageElement | null = null;
@@ -68,13 +68,30 @@ interface SparkleShard {
 }
 
 const SHARDS: SparkleShard[] = [
-  { phase: 0.0, speed: 0.52, ox: 0.385, oy: 0.495, driftX: -0.025, driftY: -0.14, size: 7.5, kind: 'star' },
-  { phase: 0.28, speed: 0.44, ox: 0.365, oy: 0.455, driftX: -0.045, driftY: -0.12, size: 5.5, kind: 'poly' },
-  { phase: 0.54, speed: 0.58, ox: 0.41, oy: 0.47, driftX: 0.018, driftY: -0.15, size: 6.2, kind: 'star' },
-  { phase: 0.76, speed: 0.48, ox: 0.34, oy: 0.53, driftX: -0.03, driftY: -0.11, size: 6.0, kind: 'poly' },
-  { phase: 0.14, speed: 0.38, ox: 0.28, oy: 0.58, driftX: -0.02, driftY: -0.09, size: 5.2, kind: 'poly' },
-  { phase: 0.64, speed: 0.41, ox: 0.425, oy: 0.42, driftX: 0.025, driftY: -0.1, size: 4.8, kind: 'star' },
+  { phase: 0.0, speed: 0.48, ox: 0.535, oy: 0.245, driftX: -0.055, driftY: -0.09, size: 7.2, kind: 'star' },
+  { phase: 0.22, speed: 0.42, ox: 0.445, oy: 0.34, driftX: -0.06, driftY: -0.08, size: 5.8, kind: 'poly' },
+  { phase: 0.45, speed: 0.52, ox: 0.326, oy: 0.295, driftX: -0.03, driftY: -0.11, size: 6.8, kind: 'star' },
+  { phase: 0.67, speed: 0.44, ox: 0.23, oy: 0.47, driftX: -0.045, driftY: -0.09, size: 6.4, kind: 'poly' },
+  { phase: 0.82, speed: 0.39, ox: 0.13, oy: 0.39, driftX: -0.035, driftY: -0.08, size: 5.2, kind: 'star' },
+  { phase: 0.35, speed: 0.46, ox: 0.39, oy: 0.52, driftX: -0.025, driftY: -0.1, size: 5.5, kind: 'poly' },
 ];
+
+// Cubic Bezier helper along the luminous mural ribbon painted on the studio wall
+function sampleWallRibbon(u: number): [number, number] {
+  // Two stitched smooth segments from brush tip (0.535, 0.245) -> mid dip (0.37, 0.51) -> left sweep (0.04, 0.43)
+  if (u <= 0.5) {
+    const s = u * 2;
+    const inv = 1 - s;
+    const x = inv * inv * 0.535 + 2 * inv * s * 0.435 + s * s * 0.375;
+    const y = inv * inv * 0.245 + 2 * inv * s * 0.315 + s * s * 0.505;
+    return [x, y];
+  }
+  const s = (u - 0.5) * 2;
+  const inv = 1 - s;
+  const x = inv * inv * 0.375 + 2 * inv * s * 0.205 + s * s * 0.045;
+  const y = inv * inv * 0.505 + 2 * inv * s * 0.355 + s * s * 0.435;
+  return [x, y];
+}
 
 function drawFourPointStar(
   ctx: CanvasRenderingContext2D,
@@ -221,47 +238,85 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
 
         ctx.drawImage(img, dx, dy, drawW, drawH);
 
-        // 3. Animated glowing brush-tip light + easel shimmer right at Xiaokui's paintbrush tip
-        const brushX = dx + drawW * 0.395;
-        const brushY = dy + drawH * 0.502;
-        const pulse = 0.65 + 0.35 * Math.sin(t * 4.2);
+        // 3. Animated glowing brush-tip light + live flowing golden mural stroke across the wall
+        const brushX = dx + drawW * 0.535;
+        const brushY = dy + drawH * 0.245;
+        const starX = dx + drawW * 0.326;
+        const starY = dy + drawH * 0.295;
+        const pulse = 0.65 + 0.35 * Math.sin(t * 4.0);
 
+        // Brush-tip warm golden paint glow
         const tipGlow = ctx.createRadialGradient(
           brushX,
           brushY,
           1,
           brushX,
           brushY,
-          Math.max(22, drawW * 0.075)
+          Math.max(24, drawW * 0.08)
         );
-        tipGlow.addColorStop(0, `rgba(255, 224, 140, ${0.52 * pulse})`);
-        tipGlow.addColorStop(0.45, `rgba(255, 198, 92, ${0.22 * pulse})`);
+        tipGlow.addColorStop(0, `rgba(255, 230, 152, ${0.58 * pulse})`);
+        tipGlow.addColorStop(0.45, `rgba(255, 198, 92, ${0.24 * pulse})`);
         tipGlow.addColorStop(1, 'rgba(255, 198, 92, 0)');
         ctx.fillStyle = tipGlow;
         ctx.beginPath();
-        ctx.arc(brushX, brushY, Math.max(22, drawW * 0.075), 0, Math.PI * 2);
+        ctx.arc(brushX, brushY, Math.max(24, drawW * 0.08), 0, Math.PI * 2);
         ctx.fill();
 
-        // Live glowing golden stroke arc flowing off the paintbrush across the easel
-        ctx.save();
-        ctx.strokeStyle = `rgba(255, 228, 158, ${0.42 + 0.35 * Math.sin(t * 3.4)})`;
-        ctx.lineWidth = Math.max(1.5, drawW * 0.0032);
-        ctx.lineCap = 'round';
-        ctx.shadowColor = 'rgba(255, 204, 102, 0.85)';
-        ctx.shadowBlur = 9;
-        const waveShift = Math.sin(t * 2.6) * drawW * 0.012;
-        ctx.beginPath();
-        ctx.moveTo(dx + drawW * 0.31, dy + drawH * 0.53);
-        ctx.quadraticCurveTo(
-          dx + drawW * 0.355,
-          dy + drawH * 0.485 + waveShift,
-          brushX,
-          brushY
+        // Wall-painted 4-point star soft breathing halo
+        const starPulse = 0.6 + 0.4 * Math.sin(t * 3.1 + 1.1);
+        const starGlow = ctx.createRadialGradient(
+          starX,
+          starY,
+          1,
+          starX,
+          starY,
+          Math.max(20, drawW * 0.07)
         );
-        ctx.stroke();
-        ctx.restore();
+        starGlow.addColorStop(0, `rgba(255, 235, 175, ${0.42 * starPulse})`);
+        starGlow.addColorStop(1, 'rgba(255, 200, 100, 0)');
+        ctx.fillStyle = starGlow;
+        ctx.beginPath();
+        ctx.arc(starX, starY, Math.max(20, drawW * 0.07), 0, Math.PI * 2);
+        ctx.fill();
 
-        // Floating 3D low-poly shards & golden sparkles rising from brush tip
+        // Traveling luminous paint energy flowing from brush tip across the wall ribbon
+        const headU = (t * 0.46) % 1.25;
+        const tailU = Math.max(0, headU - 0.32);
+        if (headU > 0.02 && tailU < 1) {
+          const steps = 16;
+          const uStart = Math.max(0, tailU);
+          const uEnd = Math.min(1, headU);
+          ctx.save();
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const u = uStart + ((uEnd - uStart) * i) / steps;
+            const [rx, ry] = sampleWallRibbon(u);
+            const px = dx + drawW * rx;
+            const py = dy + drawH * ry;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          const [sx0, sy0] = sampleWallRibbon(uStart);
+          const [sx1, sy1] = sampleWallRibbon(uEnd);
+          const trailGrad = ctx.createLinearGradient(
+            dx + drawW * sx0,
+            dy + drawH * sy0,
+            dx + drawW * sx1,
+            dy + drawH * sy1
+          );
+          trailGrad.addColorStop(0, 'rgba(255, 230, 160, 0)');
+          trailGrad.addColorStop(0.65, 'rgba(255, 224, 142, 0.58)');
+          trailGrad.addColorStop(1, 'rgba(255, 245, 210, 0.92)');
+          ctx.strokeStyle = trailGrad;
+          ctx.lineWidth = Math.max(2, drawW * 0.0045);
+          ctx.lineCap = 'round';
+          ctx.shadowColor = 'rgba(255, 206, 102, 0.9)';
+          ctx.shadowBlur = 12;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Floating 3D low-poly shards & golden sparkles drifting off the painted wall mural
         for (const s of SHARDS) {
           const life = (t * s.speed + s.phase) % 1;
           const alpha = Math.sin(life * Math.PI);
