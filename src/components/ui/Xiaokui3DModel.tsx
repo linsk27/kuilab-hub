@@ -99,9 +99,10 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       envTex = null;
     }
 
-    const camera = new THREE.PerspectiveCamera(30, width / Math.max(1, height), 0.1, 40);
-    camera.position.set(0, 0.94, 4.15);
-    camera.lookAt(0, 0.88, 0);
+    // 85mm-equivalent telephoto portrait lens prevents close-up perspective foreshortening
+    const camera = new THREE.PerspectiveCamera(24, width / Math.max(1, height), 0.1, 40);
+    camera.position.set(0, 0.98, 5.15);
+    camera.lookAt(0, 0.92, 0);
 
     // 3-Point Anime Studio Lighting (balanced exposure for crisp white hair & facial details)
     scene.add(new THREE.HemisphereLight(0xffffff, 0xcad3e3, 0.84));
@@ -375,34 +376,35 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       const targetSitBlend = curPose === 'sit' ? 1 : 0;
       sitBlend += (targetSitBlend - sitBlend) * Math.min(1, dt * 4.5);
 
-      // Subtle cute forward-leaning seated posture + gentle dangling foot swing (real skeletal bones!)
+      // Counteract Mixamo Sitting.fbx's built-in ~31° slouch to restore graceful upright anime posture
+      // with only a subtle cute forward tilt + gentle dangling foot swing (real skeletal bones!)
       if (sitBlend > 0.005) {
-        const leanBoost = isAtt ? 1.15 : 1.0;
-        const breathe = Math.sin(t * 2.1) * 0.015;
+        const attLean = isAtt ? 0.04 : 0;
+        const breathe = Math.sin(t * 2.1) * 0.012;
 
         if (bones.spine) {
-          tmpEuler.set((0.05 * leanBoost + breathe) * sitBlend, 0, 0);
+          tmpEuler.set((-0.14 + attLean + breathe) * sitBlend, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine.quaternion.multiply(tmpQuat);
         }
         if (bones.spine1) {
-          tmpEuler.set((0.04 * leanBoost + breathe * 0.8) * sitBlend, 0, 0);
+          tmpEuler.set((-0.10 + attLean * 0.6 + breathe * 0.8) * sitBlend, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine1.quaternion.multiply(tmpQuat);
         }
         if (bones.neck) {
-          tmpEuler.set(-0.045 * leanBoost * sitBlend, 0, 0);
+          tmpEuler.set(0.08 * sitBlend, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.neck.quaternion.multiply(tmpQuat);
         }
         if (bones.head) {
-          const cuteTilt = (0.055 + Math.sin(t * 1.15) * 0.03) * sitBlend;
-          tmpEuler.set(-0.065 * leanBoost * sitBlend, 0, cuteTilt);
+          const cuteTilt = (0.045 + Math.sin(t * 1.15) * 0.025) * sitBlend;
+          tmpEuler.set(0.11 * sitBlend, 0, cuteTilt);
           tmpQuat.setFromEuler(tmpEuler);
           bones.head.quaternion.multiply(tmpQuat);
         }
         // Subtle playful alternating foot-swing while dangling over the input bar
-        const swing = Math.sin(t * 2.2) * 0.08 * sitBlend;
+        const swing = Math.sin(t * 2.2) * 0.075 * sitBlend;
         if (bones.leftLeg) {
           tmpEuler.set(swing, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
