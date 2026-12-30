@@ -8,6 +8,8 @@ import {
   Globe,
   Layers,
   LayoutGrid,
+  LayoutList,
+  Rows2,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -127,56 +129,73 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
   );
 };
 
+const DEFAULT_WRITING_COVER = '/writing-default-cover.svg';
+
+function resolveArticleCover(rawCover?: string): string {
+  const src = String(rawCover || '').trim();
+  if (!src || /default-category-cover/i.test(src)) {
+    return DEFAULT_WRITING_COVER;
+  }
+  return src;
+}
+
 const ArticleCover: React.FC<{
   article: ArticleItem;
   index: number;
-  featured?: boolean;
-}> = ({ article, index, featured = false }) => {
-  const [failed, setFailed] = useState(false);
+  variant?: 'editorial' | 'grid' | 'list';
+}> = ({ article, index, variant = 'grid' }) => {
+  const resolved = resolveArticleCover(article.cover);
+  const [src, setSrc] = useState<string>(resolved);
   const idxLabel = String(index + 1).padStart(2, '0');
 
-  if (!article.cover || failed) {
-    return (
-      <div
-        className={`bg-dot-matrix relative flex w-full flex-col justify-between overflow-hidden bg-[var(--bg)] p-4 ${
-          featured ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[250px]' : 'aspect-[16/10]'
-        }`}
-      >
-        <div className="font-mono-ui flex items-center justify-between text-[10px] tracking-[0.16em] text-[var(--text-3)]">
-          <span>{idxLabel}</span>
-          <span>{article.category}</span>
-        </div>
-        <div className="font-mono-ui text-xs tracking-wider text-[var(--text-3)] opacity-70">
-          GBLOG · KUILAB
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    setSrc(resolveArticleCover(article.cover));
+  }, [article.cover]);
+
+  const isDefault = src === DEFAULT_WRITING_COVER;
+
+  const sizeClass =
+    variant === 'editorial'
+      ? 'aspect-[16/10] md:aspect-auto md:h-full md:min-h-[248px]'
+      : variant === 'list'
+        ? 'h-[68px] w-[108px] shrink-0 rounded-xl sm:h-[78px] sm:w-[132px]'
+        : 'aspect-[16/10] w-full';
 
   return (
     <div
-      className={`relative w-full overflow-hidden bg-[var(--surface-solid)] ${
-        featured ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[260px]' : 'aspect-[16/10]'
-      }`}
+      className={`relative overflow-hidden bg-[var(--surface-solid)] ${sizeClass}`}
     >
       <img
-        src={article.cover}
+        src={src}
         alt={article.title}
-        loading={featured ? 'eager' : 'lazy'}
+        loading={index < 2 ? 'eager' : 'lazy'}
         decoding="async"
-        onError={() => setFailed(true)}
-        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+        onError={() => {
+          if (src !== DEFAULT_WRITING_COVER) setSrc(DEFAULT_WRITING_COVER);
+        }}
+        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/22 via-transparent to-black/5"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/26 via-transparent to-black/8"
       />
-      <span className="font-mono-ui absolute left-3 top-3 rounded-full border border-white/20 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
-        {featured ? `${idxLabel} · LATEST` : article.category}
-      </span>
+      {variant !== 'list' && (
+        <span className="font-mono-ui absolute left-3 top-3 rounded-full border border-white/20 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
+          {variant === 'editorial' && index === 0
+            ? `${idxLabel} · LATEST`
+            : `${idxLabel} · ${article.category}`}
+        </span>
+      )}
+      {isDefault && variant !== 'list' && (
+        <span className="font-mono-ui pointer-events-none absolute bottom-2.5 right-3 text-[9.5px] tracking-[0.18em] text-white/55">
+          DEFAULT COVER
+        </span>
+      )}
     </div>
   );
 };
+
+type WritingLayout = 'editorial' | 'grid' | 'list';
 
 export const WorkPage: React.FC<{
   initialTab?: 'writing' | 'github';
@@ -187,8 +206,22 @@ export const WorkPage: React.FC<{
   const t = TRANSLATIONS[lang];
   const [tab, setTab] = useState<'writing' | 'github'>(initialTab);
   const [viewMode, setViewMode] = useState<'grid' | 'stack'>('grid');
+  const [writingLayout, setWritingLayout] = useState<WritingLayout>(() => {
+    if (typeof window === 'undefined') return 'editorial';
+    const saved = window.localStorage.getItem('kui-writing-layout');
+    return saved === 'grid' || saved === 'list' || saved === 'editorial' ? saved : 'editorial';
+  });
   const [morphedProject, setMorphedProject] = useState<ProjectItem | null>(null);
   const [articleCat, setArticleCat] = useState<string>(ALL_CAT);
+
+  const handleChangeWritingLayout = (next: WritingLayout) => {
+    setWritingLayout(next);
+    try {
+      window.localStorage.setItem('kui-writing-layout', next);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     setTab(initialTab);
@@ -238,8 +271,6 @@ export const WorkPage: React.FC<{
         : articles.filter((a) => a.category === articleCat),
     [articleCat, articles]
   );
-  const featuredArticle = articleCat === ALL_CAT && visibleArticles.length > 0 ? visibleArticles[0] : null;
-  const gridArticles = featuredArticle ? visibleArticles.slice(1) : visibleArticles;
 
   return (
     <motion.div
@@ -464,88 +495,123 @@ export const WorkPage: React.FC<{
 
       {tab === 'writing' && (
         <div className="space-y-5">
-          {/* Category Filter Strip */}
-          {articleCategories.length > 2 && (
-            <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
-              {articleCategories.map((c) => {
-                const active = c === articleCat;
+          {/* Toolbar: Category Filter Pills + 3-Mode Layout Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="no-scrollbar flex min-w-0 max-w-full flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              {articleCategories.length > 2 &&
+                articleCategories.map((c) => {
+                  const active = c === articleCat;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setArticleCat(c)}
+                      className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${
+                        active
+                          ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {c === ALL_CAT ? t.workTabs.all : c}
+                    </button>
+                  );
+                })}
+            </div>
+
+            <SpringTabs
+              layoutId="writing-layout-mode"
+              items={[
+                { id: 'editorial' as WritingLayout, label: t.workTabs.editorial, icon: Rows2 },
+                { id: 'grid' as WritingLayout, label: t.workTabs.grid, icon: LayoutGrid },
+                { id: 'list' as WritingLayout, label: t.workTabs.list, icon: LayoutList },
+              ]}
+              activeId={writingLayout}
+              onChange={handleChangeWritingLayout}
+            />
+          </div>
+
+          {/* Layout 1: Alternating Left-Image / Right-Image Editorial Magazine Rows */}
+          {writingLayout === 'editorial' && (
+            <div className="space-y-4">
+              {visibleArticles.map((article, idx) => {
+                const imageRight = idx % 2 === 1;
                 return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setArticleCat(c)}
-                    className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${
-                      active
-                        ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                    }`}
+                  <article
+                    key={article.id}
+                    onClick={() => onPreviewUrl(article.title, article.url)}
+                    onPointerMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
+                      e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
+                    }}
+                    className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl transition-transform duration-200 hover:-translate-y-0.5 md:grid-cols-12"
                   >
-                    {c === ALL_CAT ? t.workTabs.all : c}
-                  </button>
+                    <div
+                      className={`md:col-span-6 lg:col-span-7 ${
+                        imageRight ? 'md:order-2' : 'md:order-1'
+                      }`}
+                    >
+                      <ArticleCover article={article} index={idx} variant="editorial" />
+                    </div>
+
+                    <div
+                      className={`flex flex-col justify-between gap-4 p-5 sm:p-6 md:col-span-6 lg:col-span-5 ${
+                        imageRight
+                          ? 'md:order-1 md:border-r md:border-[var(--border)]'
+                          : 'md:order-2 md:border-l md:border-[var(--border)]'
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="font-mono-ui flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="font-semibold text-[var(--text)]">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="opacity-40">/</span>
+                            <span className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--text-2)]">
+                              {article.category}
+                            </span>
+                          </span>
+                          <span>{article.date}</span>
+                        </div>
+
+                        <h2 className="text-base font-semibold leading-snug tracking-tight text-[var(--text)] sm:text-lg">
+                          {article.title}
+                        </h2>
+
+                        {article.summary && (
+                          <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
+                            {article.summary}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
+                        <span className="font-mono-ui text-[11px] text-[var(--text-3)] transition-colors group-hover:text-[var(--text-2)]">
+                          {t.workTabs.readHereHint}
+                        </span>
+                        <a
+                          href={article.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                        >
+                          <span>GBlog</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  </article>
                 );
               })}
             </div>
           )}
 
-          {/* Featured Lead Story Card (#01) */}
-          {featuredArticle && (
-            <article
-              onClick={() => onPreviewUrl(featuredArticle.title, featuredArticle.url)}
-              onPointerMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
-                e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
-              }}
-              className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:grid-cols-12"
-            >
-              <div className="md:col-span-7">
-                <ArticleCover article={featuredArticle} index={0} featured />
-              </div>
-
-              <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 md:col-span-5">
-                <div className="space-y-2.5">
-                  <div className="font-mono-ui flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
-                    <span className="rounded-md border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-2)]">
-                      {featuredArticle.category}
-                    </span>
-                    <span>{featuredArticle.date}</span>
-                  </div>
-
-                  <h2 className="text-lg font-semibold leading-snug tracking-tight text-[var(--text)] transition-colors sm:text-xl">
-                    {featuredArticle.title}
-                  </h2>
-
-                  {featuredArticle.summary && (
-                    <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
-                      {featuredArticle.summary}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between border-t border-[var(--border)] pt-3.5">
-                  <span className="font-mono-ui text-[11px] text-[var(--text-3)]">
-                    {t.workTabs.readHereHint}
-                  </span>
-                  <a
-                    href={featuredArticle.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-                  >
-                    <span>GBlog</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </div>
-            </article>
-          )}
-
-          {/* Editorial Visual Card Grid */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {gridArticles.map((article, idx) => {
-              const displayIdx = featuredArticle ? idx + 1 : idx;
-              return (
+          {/* Layout 2: 3-Column Bento Visual Cover Grid */}
+          {writingLayout === 'grid' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleArticles.map((article, idx) => (
                 <article
                   key={article.id}
                   onClick={() => onPreviewUrl(article.title, article.url)}
@@ -554,14 +620,14 @@ export const WorkPage: React.FC<{
                     e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
                     e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
                   }}
-                  className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
+                  className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl transition-transform duration-200 hover:-translate-y-0.5"
                 >
-                  <ArticleCover article={article} index={displayIdx} />
+                  <ArticleCover article={article} index={idx} variant="grid" />
 
                   <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                     <div className="space-y-1.5">
                       <div className="font-mono-ui flex items-center justify-between text-[10.5px] text-[var(--text-3)]">
-                        <span>{String(displayIdx + 1).padStart(2, '0')}</span>
+                        <span>{String(idx + 1).padStart(2, '0')}</span>
                         <span>{article.date}</span>
                       </div>
 
@@ -593,9 +659,53 @@ export const WorkPage: React.FC<{
                     </div>
                   </div>
                 </article>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
+
+          {/* Layout 3: Compact Thumbnail Stream List */}
+          {writingLayout === 'list' && (
+            <div className="kui-panel divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
+              {visibleArticles.map((article, idx) => (
+                <article
+                  key={article.id}
+                  onClick={() => onPreviewUrl(article.title, article.url)}
+                  className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
+                >
+                  <ArticleCover article={article} index={idx} variant="list" />
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="font-mono-ui flex items-center gap-2 text-[10.5px] text-[var(--text-3)]">
+                      <span>{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="rounded border border-[var(--border)] px-1.5 py-0.2 text-[9.5px] text-[var(--text-2)]">
+                        {article.category}
+                      </span>
+                      <span>{article.date}</span>
+                    </div>
+                    <h3 className="truncate text-sm font-semibold text-[var(--text)] sm:text-[15px]">
+                      {article.title}
+                    </h3>
+                    {article.summary && (
+                      <p className="hidden truncate text-xs text-[var(--text-3)] sm:block">
+                        {article.summary}
+                      </p>
+                    )}
+                  </div>
+
+                  <a
+                    href={article.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title={t.header.openOriginal}
+                    className="shrink-0 rounded-lg border border-transparent p-1.5 text-[var(--text-3)] transition group-hover:border-[var(--border)] group-hover:text-[var(--text)]"
+                  >
+                    <ArrowUpRight className="h-4 w-4" />
+                  </a>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </motion.div>

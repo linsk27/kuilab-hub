@@ -893,8 +893,12 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget (auto-tucks during chat/sites to prevent overlap) */}
-      <PersistentMiniKeyboard lang={lang} inChat={inChat} inSites={route === 'sites'} />
+      {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget (auto-tucks on content pages/chat at mid viewports) */}
+      <PersistentMiniKeyboard
+        lang={lang}
+        inChat={inChat || route === 'writing' || route === 'projects' || route === 'about'}
+        inSites={route === 'sites'}
+      />
 
       {/* Persistent Bottom-Right 3D Globe Language & Timezone Switcher (hidden on mobile during active chat to keep reply prose & send bar unobstructed) */}
       <PersistentMiniGlobe

@@ -51,6 +51,8 @@ export interface TranslationPack {
     github: string;
     grid: string;
     stack: string;
+    editorial: string;
+    list: string;
     all: string;
     previewHere: string;
     openOriginal: string;
@@ -267,6 +269,8 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       github: 'GitHub',
       grid: '网格',
       stack: '牌堆',
+      editorial: '画报',
+      list: '列表',
       all: '全部',
       previewHere: '本页预览',
       openOriginal: '访问原站',
@@ -487,6 +491,8 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       github: 'GitHub',
       grid: 'Grid',
       stack: 'Deck',
+      editorial: 'Editorial',
+      list: 'List',
       all: 'All',
       previewHere: 'Preview',
       openOriginal: 'Visit Site',
@@ -735,6 +741,8 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       github: 'GitHub',
       grid: 'グリッド',
       stack: 'カード',
+      editorial: 'マガジン',
+      list: 'リスト',
       all: 'すべて',
       previewHere: 'ここでプレビュー',
       openOriginal: '元サイトへ',
@@ -983,6 +991,8 @@ export const TRANSLATIONS: Record<LangCode, TranslationPack> = {
       github: 'GitHub',
       grid: 'Grille',
       stack: 'Cartes',
+      editorial: 'Éditorial',
+      list: 'Liste',
       all: 'Tous',
       previewHere: 'Aperçu',
       openOriginal: 'Visiter',
