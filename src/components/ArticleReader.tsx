@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ArticleItem, LangCode } from '../types/kui';
+import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
 interface TocItem {
   id: string;
@@ -132,12 +133,15 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
   const [activeToc, setActiveToc] = useState<string>('');
   const [zoomImg, setZoomImg] = useState<{ src: string; alt: string } | null>(null);
   const [coverSrc, setCoverSrc] = useState<string>(() => resolveCover(article.cover));
+  const [coverLoaded, setCoverLoaded] = useState<boolean>(false);
   const [slideDir, setSlideDir] = useState<1 | -1 | 0>(0);
 
   const proseRef = useRef<HTMLDivElement | null>(null);
+  const coverImgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setCoverSrc(resolveCover(article.cover));
+    setCoverLoaded(false);
     setError(false);
     setActiveToc('');
     setProgress(0);
@@ -182,6 +186,55 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
       cancelled = true;
     };
   }, [article.url, article.cover]);
+
+  // Stall-proof cover banner check (6.5s timeout -> local default cover)
+  useEffect(() => {
+    const img = coverImgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setCoverLoaded(true);
+      return;
+    }
+    if (coverLoaded || coverSrc === DEFAULT_COVER) return;
+    const timer = window.setTimeout(() => setCoverSrc(DEFAULT_COVER), 6500);
+    return () => window.clearTimeout(timer);
+  }, [coverSrc, coverLoaded]);
+
+  // Enhance all inline prose images with graceful fade-in & broken-image fallback
+  useEffect(() => {
+    const root = proseRef.current;
+    if (!root || !loaded) return;
+    const imgs = Array.from(root.querySelectorAll('img'));
+    const cleanups: (() => void)[] = [];
+    for (const img of imgs) {
+      if (img.complete && img.naturalWidth > 0) {
+        img.style.opacity = '1';
+        continue;
+      }
+      img.style.opacity = '0.18';
+      img.style.transition = 'opacity 320ms ease';
+      const onLoad = () => {
+        img.style.opacity = '1';
+      };
+      const onError = () => {
+        if (!img.dataset.fallbackApplied) {
+          img.dataset.fallbackApplied = '1';
+          img.src = DEFAULT_COVER;
+        }
+        img.style.opacity = '1';
+      };
+      const timer = window.setTimeout(() => {
+        if (!img.complete || img.naturalWidth === 0) onError();
+      }, 7500);
+      img.addEventListener('load', onLoad, { once: true });
+      img.addEventListener('error', onError, { once: true });
+      cleanups.push(() => {
+        window.clearTimeout(timer);
+        img.removeEventListener('load', onLoad);
+        img.removeEventListener('error', onError);
+      });
+    }
+    return () => cleanups.forEach((fn) => fn());
+  }, [loaded]);
 
   // Reading progress bar (supports both window scroll on desktop & <main> scroll on mobile shell)
   useEffect(() => {
@@ -397,16 +450,26 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
               <motion.div
                 layoutId={`article-cover-${article.id}`}
                 transition={{ type: 'spring', stiffness: 310, damping: 32 }}
-                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]"
+                className="relative aspect-[16/9] max-h-[380px] w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]"
               >
+                {!coverLoaded && (
+                  <div className="absolute inset-0 z-10">
+                    <XiaokuiSketchLoader variant="compact" lang={lang} />
+                  </div>
+                )}
                 <img
+                  ref={coverImgRef}
                   src={coverSrc}
                   alt={displayTitle}
+                  onLoad={() => setCoverLoaded(true)}
                   onError={() => {
                     if (coverSrc !== DEFAULT_COVER) setCoverSrc(DEFAULT_COVER);
+                    else setCoverLoaded(true);
                   }}
                   onClick={() => setZoomImg({ src: coverSrc, alt: displayTitle })}
-                  className="aspect-[16/9] max-h-[380px] w-full cursor-zoom-in object-cover"
+                  className={`absolute inset-0 h-full w-full cursor-zoom-in object-cover transition-opacity duration-500 ${
+                    coverLoaded ? 'opacity-100' : 'opacity-0'
+                  }`}
                 />
               </motion.div>
             </header>
@@ -414,14 +477,13 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
           {/* Native Article Body */}
           <div className="mt-8">
             {loading && (
-              <div className="kui-panel space-y-3.5 rounded-2xl p-6">
-                <div className="font-mono-ui ai-shimmer text-xs tracking-widest">
-                  {copy.loading}
-                </div>
-                <div className="h-3.5 w-5/6 rounded bg-[var(--surface-hover)]" />
-                <div className="h-3.5 w-full rounded bg-[var(--surface-hover)] opacity-75" />
-                <div className="h-3.5 w-4/5 rounded bg-[var(--surface-hover)] opacity-60" />
-                <div className="h-3.5 w-2/3 rounded bg-[var(--surface-hover)] opacity-45" />
+              <div className="kui-panel overflow-hidden rounded-2xl">
+                <XiaokuiSketchLoader
+                  variant="full"
+                  lang={lang}
+                  label={copy.loading}
+                  className="min-h-[260px]"
+                />
               </div>
             )}
 

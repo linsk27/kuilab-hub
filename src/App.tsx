@@ -27,6 +27,7 @@ import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
 import { Magnetic } from './components/ui/Magnetic';
 import { ParticleButton } from './components/ui/ParticleButton';
+import { XiaokuiSketchLoader } from './components/ui/XiaokuiSketchLoader';
 import { ScrambleText } from './components/ScrambleText';
 
 const ChatWorkspace = lazy(() =>
@@ -51,9 +52,9 @@ const AboutPage = lazy(() =>
   import('./components/Pages').then((m) => ({ default: m.AboutPage }))
 );
 
-const RouteFallback: React.FC = () => (
-  <div className="mx-auto flex min-h-[55vh] max-w-4xl items-center justify-center px-6">
-    <span className="font-mono-ui ai-shimmer text-xs tracking-[0.22em]">LOADING KUI LAB ...</span>
+const RouteFallback: React.FC<{ lang: LangCode }> = ({ lang }) => (
+  <div className="mx-auto flex min-h-[55vh] max-w-md items-center justify-center px-6">
+    <XiaokuiSketchLoader variant="full" lang={lang} className="rounded-2xl bg-transparent" />
   </div>
 );
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
@@ -709,7 +710,7 @@ export default function App() {
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain md:overflow-visible"
       >
         <ErrorBoundary resetKey={`${route}-${inChat}`}>
-          <Suspense fallback={<RouteFallback />}>
+          <Suspense fallback={<RouteFallback lang={lang} />}>
             <AnimatePresence mode="wait">
           {route === 'home' && !inChat && (
             <motion.section

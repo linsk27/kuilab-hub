@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -20,6 +20,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { InteractiveTiltCard } from './ui/InteractiveTiltCard';
 import { MagneticScrollRuler } from './ui/MagneticScrollRuler';
 import { SpringTabs } from './ui/SpringTabs';
+import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
 const ArticleReader = lazy(() =>
   import('./ArticleReader').then((m) => ({ default: m.ArticleReader }))
@@ -55,11 +56,14 @@ const ProjectCardStack = lazy(() =>
   import('./ui/ProjectCardStack').then((m) => ({ default: m.ProjectCardStack }))
 );
 
-const WidgetFallback: React.FC<{ minHeight?: string }> = ({ minHeight = 'min-h-[260px]' }) => (
+const WidgetFallback: React.FC<{ minHeight?: string; lang?: LangCode }> = ({
+  minHeight = 'min-h-[260px]',
+  lang = 'zh',
+}) => (
   <div
-    className={`kui-panel flex w-full items-center justify-center rounded-2xl ${minHeight}`}
+    className={`kui-panel flex w-full items-center justify-center overflow-hidden rounded-2xl ${minHeight}`}
   >
-    <span className="font-mono-ui ai-shimmer text-xs tracking-[0.2em]">LOADING MODULE ...</span>
+    <XiaokuiSketchLoader variant="full" lang={lang} />
   </div>
 );
 
@@ -146,15 +150,34 @@ function resolveArticleCover(rawCover?: string): string {
 const ArticleCover: React.FC<{
   article: ArticleItem;
   index: number;
+  lang: LangCode;
   variant?: 'editorial' | 'grid' | 'list';
-}> = ({ article, index, variant = 'grid' }) => {
+}> = ({ article, index, lang, variant = 'grid' }) => {
   const resolved = resolveArticleCover(article.cover);
   const [src, setSrc] = useState<string>(resolved);
+  const [loaded, setLoaded] = useState<boolean>(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const idxLabel = String(index + 1).padStart(2, '0');
 
   useEffect(() => {
-    setSrc(resolveArticleCover(article.cover));
+    const next = resolveArticleCover(article.cover);
+    setSrc(next);
+    setLoaded(false);
   }, [article.cover]);
+
+  // Instant reveal for already-cached images + 6.5s stall guard so slow CDN images never stay blank
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+      return;
+    }
+    if (loaded || src === DEFAULT_WRITING_COVER) return;
+    const timer = window.setTimeout(() => {
+      setSrc(DEFAULT_WRITING_COVER);
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [src, loaded]);
 
   const isDefault = src === DEFAULT_WRITING_COVER;
 
@@ -171,29 +194,47 @@ const ArticleCover: React.FC<{
       transition={{ type: 'spring', stiffness: 310, damping: 32 }}
       className={`relative overflow-hidden bg-[var(--surface-solid)] ${sizeClass}`}
     >
+      {/* Cute 2D Xiaokui Live Sketching Placeholder while image downloads */}
+      {!loaded && (
+        <div className="absolute inset-0 z-10">
+          <XiaokuiSketchLoader
+            variant={variant === 'list' ? 'mini' : 'compact'}
+            lang={lang}
+          />
+        </div>
+      )}
+
       <img
+        ref={imgRef}
         src={src}
         alt={article.title}
-        loading={index < 2 ? 'eager' : 'lazy'}
+        loading={index < 3 ? 'eager' : 'lazy'}
         decoding="async"
+        onLoad={() => setLoaded(true)}
         onError={() => {
-          if (src !== DEFAULT_WRITING_COVER) setSrc(DEFAULT_WRITING_COVER);
+          if (src !== DEFAULT_WRITING_COVER) {
+            setSrc(DEFAULT_WRITING_COVER);
+          } else {
+            setLoaded(true);
+          }
         }}
-        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+        className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.045] ${
+          loaded ? 'scale-100 opacity-100' : 'scale-[1.03] opacity-0'
+        }`}
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/26 via-transparent to-black/8"
       />
       {variant !== 'list' && (
-        <span className="font-mono-ui absolute left-3 top-3 rounded-full border border-white/20 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
+        <span className="font-mono-ui absolute left-3 top-3 z-20 rounded-full border border-white/20 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
           {variant === 'editorial' && index === 0
             ? `${idxLabel} · LATEST`
             : `${idxLabel} · ${article.category}`}
         </span>
       )}
-      {isDefault && variant !== 'list' && (
-        <span className="font-mono-ui pointer-events-none absolute bottom-2.5 right-3 text-[9.5px] tracking-[0.18em] text-white/55">
+      {isDefault && loaded && variant !== 'list' && (
+        <span className="font-mono-ui pointer-events-none absolute bottom-2.5 right-3 z-20 text-[9.5px] tracking-[0.18em] text-white/55">
           DEFAULT COVER
         </span>
       )}
@@ -588,7 +629,7 @@ export const WorkPage: React.FC<{
                           imageRight ? 'md:order-2' : 'md:order-1'
                         }`}
                       >
-                        <ArticleCover article={article} index={idx} variant="editorial" />
+                        <ArticleCover article={article} index={idx} lang={lang} variant="editorial" />
                       </div>
 
                       <div
@@ -663,7 +704,7 @@ export const WorkPage: React.FC<{
                     onClick={() => setActiveArticle(article)}
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
                   >
-                    <ArticleCover article={article} index={idx} variant="grid" />
+                    <ArticleCover article={article} index={idx} lang={lang} variant="grid" />
 
                     <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                       <div className="space-y-1.5">
@@ -723,7 +764,7 @@ export const WorkPage: React.FC<{
                     onClick={() => setActiveArticle(article)}
                     className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
                   >
-                    <ArticleCover article={article} index={idx} variant="list" />
+                    <ArticleCover article={article} index={idx} lang={lang} variant="list" />
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="font-mono-ui flex items-center gap-2 text-[10.5px] text-[var(--text-3)]">

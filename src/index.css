@@ -421,6 +421,94 @@
   animation-duration: 2.6s;
 }
 
+/* 2D Chibi Xiaokui Live Sketching Loader Animations (pure GPU keyframes) */
+@keyframes kui-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.6px); }
+}
+
+@keyframes kui-ahoge {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes kui-blink {
+  0%, 44%, 50%, 92%, 100% { transform: scaleY(1); }
+  47%, 96% { transform: scaleY(0.12); }
+}
+
+@keyframes kui-sketch-arm {
+  0% { transform: translate(0px, 0px) rotate(0deg); }
+  25% { transform: translate(5px, -5px) rotate(-6deg); }
+  50% { transform: translate(9px, 1px) rotate(4deg); }
+  75% { transform: translate(3px, -3px) rotate(-3deg); }
+  100% { transform: translate(0px, 0px) rotate(0deg); }
+}
+
+@keyframes kui-draw-stroke {
+  0% { stroke-dashoffset: 120; opacity: 0.25; }
+  55% { stroke-dashoffset: 0; opacity: 1; }
+  85% { stroke-dashoffset: 0; opacity: 0.9; }
+  100% { stroke-dashoffset: -120; opacity: 0.18; }
+}
+
+@keyframes kui-sparkle-pop {
+  0%, 100% { opacity: 0.15; transform: scale(0.65) translateY(2px); }
+  50% { opacity: 0.95; transform: scale(1.12) translateY(-4px); }
+}
+
+.kui-bob {
+  animation: kui-bob 2.2s ease-in-out infinite;
+}
+
+.kui-ahoge {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: kui-ahoge 1.8s ease-in-out infinite;
+}
+
+.kui-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kui-blink 4.2s ease-in-out infinite;
+}
+
+.kui-sketch-arm {
+  transform-box: fill-box;
+  transform-origin: 18% 72%;
+  animation: kui-sketch-arm 1.35s ease-in-out infinite;
+}
+
+.kui-draw-stroke {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: kui-draw-stroke 2.7s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.kui-draw-stroke-delay {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: kui-draw-stroke 2.7s cubic-bezier(0.37, 0, 0.63, 1) 0.55s infinite;
+}
+
+.kui-sparkle-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kui-sparkle-pop 1.5s ease-in-out infinite;
+}
+
+.kui-sparkle-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kui-sparkle-pop 1.8s ease-in-out 0.45s infinite;
+}
+
+.kui-sparkle-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kui-sparkle-pop 1.6s ease-in-out 0.85s infinite;
+}
+
 /* Native Editorial Prose Typography for In-Site GBlog Article Reader */
 .kui-prose {
   color: var(--text-2);

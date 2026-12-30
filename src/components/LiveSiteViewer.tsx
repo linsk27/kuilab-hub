@@ -17,6 +17,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode } from '../types/kui';
 import { sfx } from '../utils/sfx';
 import { SpringTabs } from './ui/SpringTabs';
+import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
 interface LiveSiteViewerProps {
   initialSiteId?: string;
@@ -352,10 +353,13 @@ export const LiveSiteViewer: React.FC<LiveSiteViewerProps> = ({
         }`}
       >
         {loading && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[var(--bg)]/78 backdrop-blur-sm">
-            <span className="font-mono-ui ai-shimmer text-xs tracking-[0.18em]">
-              CONNECTING · {activeSite.host.toUpperCase()}
-            </span>
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/88 backdrop-blur-sm">
+            <XiaokuiSketchLoader
+              variant="full"
+              lang={lang}
+              label={`CONNECTING · ${activeSite.host.toUpperCase()}`}
+              className="bg-transparent"
+            />
           </div>
         )}
 
