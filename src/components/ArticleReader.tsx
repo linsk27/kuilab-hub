@@ -477,14 +477,12 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
           {/* Native Article Body */}
           <div className="mt-8">
             {loading && (
-              <div className="kui-panel overflow-hidden rounded-2xl">
-                <XiaokuiSketchLoader
-                  variant="full"
-                  lang={lang}
-                  label={copy.loading}
-                  className="min-h-[260px]"
-                />
-              </div>
+              <XiaokuiSketchLoader
+                variant="full"
+                lang={lang}
+                label={copy.loading}
+                className="min-h-[260px]"
+              />
             )}
 
             {!loading && error && (
