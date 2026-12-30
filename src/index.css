@@ -421,6 +421,201 @@
   animation-duration: 2.6s;
 }
 
+/* Native Editorial Prose Typography for In-Site GBlog Article Reader */
+.kui-prose {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.84;
+  word-break: break-word;
+}
+
+.kui-prose > * + * {
+  margin-top: 1.15em;
+}
+
+.kui-prose h2 {
+  margin-top: 2.1em;
+  margin-bottom: 0.65em;
+  padding-bottom: 0.4em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--text);
+  scroll-margin-top: 5rem;
+}
+
+.kui-prose h3 {
+  margin-top: 1.65em;
+  margin-bottom: 0.5em;
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  scroll-margin-top: 5rem;
+}
+
+.kui-prose p {
+  color: var(--text-2);
+}
+
+.kui-prose strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.kui-prose a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 160ms ease;
+}
+
+.kui-prose a:hover {
+  text-decoration-color: var(--text);
+}
+
+.kui-prose ul,
+.kui-prose ol {
+  padding-left: 1.35em;
+}
+
+.kui-prose ul {
+  list-style-type: disc;
+}
+
+.kui-prose ol {
+  list-style-type: decimal;
+}
+
+.kui-prose li {
+  margin-top: 0.4em;
+}
+
+.kui-prose blockquote {
+  margin: 1.4em 0;
+  border-left: 2.5px solid var(--border-strong);
+  background: var(--surface);
+  border-radius: 0 0.75rem 0.75rem 0;
+  padding: 0.85rem 1.1rem;
+  color: var(--text-2);
+  font-size: 0.94em;
+}
+
+.kui-prose code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--text);
+  border-radius: 0.4rem;
+  padding: 0.12em 0.42em;
+}
+
+.kui-prose pre {
+  margin: 1.4em 0;
+  overflow-x: auto;
+  border-radius: 0.95rem;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  padding: 1rem 1.15rem;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.kui-prose pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+.kui-prose img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.95rem;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  cursor: zoom-in;
+}
+
+.kui-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5em 0;
+  font-size: 0.88em;
+  overflow-x: auto;
+  display: block;
+}
+
+.kui-prose th,
+.kui-prose td {
+  border: 1px solid var(--border);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+}
+
+.kui-prose th {
+  background: var(--surface-solid);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.kui-prose hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Harmonize GBlog's inline .skill-cta callouts inside KuiLab monochrome theme */
+.kui-prose .skill-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5em 0;
+  border-radius: 1rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  padding: 1.1rem 1.25rem;
+}
+
+.kui-prose .skill-cta-kicker {
+  display: inline-block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
+  margin-bottom: 0.35rem;
+}
+
+.kui-prose .skill-cta-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.kui-prose .skill-cta-actions a {
+  text-decoration: none;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  padding: 0.38rem 0.9rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.kui-prose .skill-cta-actions a.primary {
+  background: var(--invert-bg);
+  border-color: var(--invert-bg);
+  color: var(--invert-text);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

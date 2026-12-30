@@ -1,6 +1,7 @@
 import { FALLBACK_ARTICLES } from '../shared/knowledge.js';
 
 const GBLOG_ORIGIN = 'https://gblog.kuilab.cn';
+const ALLOWED_ARTICLE_HOSTS = new Set(['gblog.kuilab.cn', 'linsk27.github.io']);
 
 function decodeHtml(str) {
   return String(str || '')
@@ -15,11 +16,14 @@ function decodeHtml(str) {
     .trim();
 }
 
-function toAbsoluteUrl(raw) {
+function toAbsoluteUrl(raw, base = GBLOG_ORIGIN) {
   const s = String(raw || '').trim();
-  if (!s) return '';
-  if (/^https?:\/\//i.test(s)) return s;
-  return `${GBLOG_ORIGIN}${s.startsWith('/') ? s : `/${s}`}`;
+  if (!s || s.startsWith('#') || s.startsWith('mailto:') || s.startsWith('data:')) return s;
+  try {
+    return new URL(s, base).href;
+  } catch {
+    return s;
+  }
 }
 
 function parseBlogPageHtml(html) {
@@ -50,7 +54,7 @@ function parseBlogPageHtml(html) {
     const date = decodeHtml((b.match(/<time[^>]*>([\s\S]*?)<\/time>/i) || [])[1]) || '2026';
 
     if (!title || !href) continue;
-    const url = toAbsoluteUrl(href);
+    const url = toAbsoluteUrl(href, GBLOG_ORIGIN);
     const id =
       href.replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-') || `post-${items.length}`;
 
@@ -60,7 +64,7 @@ function parseBlogPageHtml(html) {
       category,
       title,
       summary,
-      cover: rawImg ? toAbsoluteUrl(rawImg) : '',
+      cover: rawImg ? toAbsoluteUrl(rawImg, GBLOG_ORIGIN) : '',
       url,
     });
   }
@@ -99,7 +103,125 @@ function parseRssItems(xml) {
   return items;
 }
 
-async function fetchTextWithTimeout(url, accept, timeoutMs = 4500) {
+function sanitizeAndNormalizeArticleHtml(rawSectionHtml, articleUrl) {
+  let html = String(rawSectionHtml || '');
+
+  // 1. Strip dangerous tags completely
+  html = html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<(object|embed|form|input|textarea|select|button)[\s\S]*?(<\/\1>|\/?>)/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
+  // 2. Simplify Hugo Chroma line-numbered tables into clean <pre><code> blocks (removes line-number column)
+  html = html.replace(
+    /<div[^>]*class=(?:"[^"]*highlight[^"]*"|highlight)[^>]*>[\s\S]*?<table[^>]*lntable[^>]*>[\s\S]*?<td[^>]*lntd[^>]*>[\s\S]*?<\/td>\s*<td[^>]*lntd[^>]*>([\s\S]*?)<\/td>[\s\S]*?<\/table>[\s\S]*?<\/div>\s*<\/div>/gi,
+    (_m, codeCell) => {
+      const langMatch = codeCell.match(/data-lang=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+      const lang = langMatch ? langMatch[1] || langMatch[2] || langMatch[3] || '' : '';
+      const plainCode = codeCell
+        .replace(/<span[^>]*class=(?:"[^"]*cl[^"]*"|cl)[^>]*>/gi, '')
+        .replace(/<\/?pre[^>]*>/gi, '')
+        .replace(/<\/?code[^>]*>/gi, '')
+        .replace(/<\/?span[^>]*>/gi, '')
+        .trimEnd();
+      const langAttr = lang ? ` data-lang="${lang}"` : '';
+      return `<pre class="kui-code-block"${langAttr}><code>${plainCode}</code></pre>`;
+    }
+  );
+
+  // 3. Resolve relative img src & srcset and add clean lazy loading
+  html = html.replace(/<img([^>]+)>/gi, (_m, attrs) => {
+    const srcMatch = attrs.match(/\bsrc=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+    const altMatch = attrs.match(/\balt=(?:"([^"]*)"|'([^']*)'|([^\s>]*))/i);
+    const rawSrc = srcMatch ? srcMatch[1] || srcMatch[2] || srcMatch[3] || '' : '';
+    const alt = altMatch ? altMatch[1] || altMatch[2] || altMatch[3] || '' : '';
+    if (!rawSrc) return '';
+    const absSrc = toAbsoluteUrl(rawSrc, articleUrl);
+    if (/^javascript:/i.test(absSrc)) return '';
+    const safeAlt = alt.replace(/"/g, '&quot;');
+    return `<img src="${absSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`;
+  });
+
+  // 4. Resolve relative anchor hrefs & open external links in new tab safely
+  html = html.replace(/<a([^>]+)>/gi, (_m, attrs) => {
+    const hrefMatch = attrs.match(/\bhref=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+    const rawHref = hrefMatch ? hrefMatch[1] || hrefMatch[2] || hrefMatch[3] || '' : '';
+    if (!rawHref || /^javascript:/i.test(rawHref)) return '<a>';
+    if (rawHref.startsWith('#')) {
+      return `<a href="${rawHref}">`;
+    }
+    const absHref = toAbsoluteUrl(rawHref, articleUrl);
+    const classMatch = attrs.match(/\bclass=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+    const cls = classMatch ? classMatch[1] || classMatch[2] || classMatch[3] || '' : '';
+    const clsAttr = cls ? ` class="${cls.replace(/"/g, '')}"` : '';
+    return `<a href="${absHref}" target="_blank" rel="noreferrer"${clsAttr}>`;
+  });
+
+  // 5. Extract clean TOC from h2 / h3 headings & assign deterministic ids
+  const toc = [];
+  let headingIdx = 0;
+  html = html.replace(/<(h[23])([^>]*)>([\s\S]*?)<\/\1>/gi, (_m, tag, attrs, inner) => {
+    const level = tag.toLowerCase() === 'h2' ? 2 : 3;
+    const text = decodeHtml(inner);
+    if (!text) return '';
+    const idMatch = attrs.match(/\bid=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+    const rawId = idMatch ? idMatch[1] || idMatch[2] || idMatch[3] || '' : '';
+    const id = rawId || `sec-${++headingIdx}`;
+    toc.push({ id, text, level });
+    return `<${tag} id="${id.replace(/"/g, '')}">${inner}</${tag}>`;
+  });
+
+  // Estimate reading time from plain text length (Chinese ~380 chars/min)
+  const plainText = decodeHtml(html);
+  const readMinutes = Math.max(1, Math.round(plainText.length / 380));
+
+  return { html, toc, readMinutes };
+}
+
+function parseSingleArticle(pageHtml, articleUrl) {
+  const title = decodeHtml(
+    (pageHtml.match(/<h2[^>]*class=(?:"[^"]*article-title[^"]*"|article-title)[^>]*>([\s\S]*?)<\/h2>/i) ||
+      pageHtml.match(/<h1[^>]*class=(?:"[^"]*article-title[^"]*"|article-title)[^>]*>([\s\S]*?)<\/h1>/i) ||
+      pageHtml.match(/<title>([\s\S]*?)<\/title>/i) ||
+      [])[1]
+  );
+  const subtitle = decodeHtml(
+    (pageHtml.match(/<h3[^>]*class=(?:"[^"]*article-subtitle[^"]*"|article-subtitle)[^>]*>([\s\S]*?)<\/h3>/i) || [])[1]
+  );
+  const category =
+    decodeHtml(
+      (pageHtml.match(/<header[^>]*class=(?:"[^"]*article-category[^"]*"|article-category)[^>]*>([\s\S]*?)<\/header>/i) || [])[1]
+    ) || 'GBlog';
+  const date = decodeHtml((pageHtml.match(/<time[^>]*>([\s\S]*?)<\/time>/i) || [])[1]) || '2026';
+
+  const imgMatch = pageHtml.match(
+    /<div[^>]*article-image[^>]*>[\s\S]*?<img[^>]+src=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i
+  );
+  const rawImg = imgMatch ? imgMatch[1] || imgMatch[2] || imgMatch[3] || '' : '';
+  const cover = rawImg ? toAbsoluteUrl(rawImg, articleUrl) : '';
+
+  const contentMatch = pageHtml.match(
+    /<section[^>]*class=(?:"[^"]*article-content[^"]*"|article-content)[^>]*>([\s\S]*?)<\/section>/i
+  );
+  if (!contentMatch || !contentMatch[1]) return null;
+
+  const { html, toc, readMinutes } = sanitizeAndNormalizeArticleHtml(contentMatch[1], articleUrl);
+  return {
+    title,
+    subtitle,
+    category,
+    date,
+    cover,
+    url: articleUrl,
+    readMinutes,
+    toc,
+    html,
+  };
+}
+
+async function fetchTextWithTimeout(url, accept, timeoutMs = 5000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -115,11 +237,61 @@ async function fetchTextWithTimeout(url, accept, timeoutMs = 4500) {
   }
 }
 
-export async function handleGblogRequest(_req, res) {
+export async function handleGblogRequest(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  // Single-article native reader mode: GET /api/gblog?url=https://gblog.kuilab.cn/...
+  let articleUrlParam = '';
+  try {
+    const parsedReqUrl = new URL(req?.url || '/', 'http://localhost');
+    articleUrlParam = (parsedReqUrl.searchParams.get('url') || '').trim();
+  } catch {
+    articleUrlParam = '';
+  }
+
+  if (articleUrlParam) {
+    let targetUrl;
+    try {
+      targetUrl = new URL(articleUrlParam);
+    } catch {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'Invalid article URL' }));
+      return;
+    }
+
+    if (
+      (targetUrl.protocol !== 'https:' && targetUrl.protocol !== 'http:') ||
+      !ALLOWED_ARTICLE_HOSTS.has(targetUrl.hostname.toLowerCase())
+    ) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'Unsupported article host' }));
+      return;
+    }
+
+    const normalizedUrl = targetUrl.href.replace(/^https?:\/\/linsk27\.github\.io/i, GBLOG_ORIGIN);
+    const pageHtml = await fetchTextWithTimeout(normalizedUrl, 'text/html', 6000);
+    if (!pageHtml) {
+      res.statusCode = 502;
+      res.end(JSON.stringify({ error: 'Failed to load article source' }));
+      return;
+    }
+
+    const article = parseSingleArticle(pageHtml, normalizedUrl);
+    if (!article) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: 'Article content not found' }));
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900');
+    res.statusCode = 200;
+    res.end(JSON.stringify({ ok: true, article }));
+    return;
+  }
+
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
 
-  // Primary: fetch GBlog pages 1 & 2 in parallel to get real cover images, categories, and subtitles
+  // List mode: fetch GBlog pages 1 & 2 in parallel to get real cover images, categories, and subtitles
   const [page1Html, page2Html] = await Promise.all([
     fetchTextWithTimeout(`${GBLOG_ORIGIN}/`, 'text/html', 4500),
     fetchTextWithTimeout(`${GBLOG_ORIGIN}/page/2/`, 'text/html', 4500),

@@ -873,6 +873,7 @@ export default function App() {
               articles={articles}
               lang={lang}
               onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
+              onAskAbout={handleAskFromAnywhere}
             />
           )}
           {route === 'lab' && <LabPage theme={theme} lang={lang} />}

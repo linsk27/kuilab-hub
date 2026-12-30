@@ -21,6 +21,9 @@ import { InteractiveTiltCard } from './ui/InteractiveTiltCard';
 import { MagneticScrollRuler } from './ui/MagneticScrollRuler';
 import { SpringTabs } from './ui/SpringTabs';
 
+const ArticleReader = lazy(() =>
+  import('./ArticleReader').then((m) => ({ default: m.ArticleReader }))
+);
 const GithubTelemetryWidget = lazy(() =>
   import('./LabWidgets').then((m) => ({ default: m.GithubTelemetryWidget }))
 );
@@ -203,10 +206,12 @@ export const WorkPage: React.FC<{
   articles: ArticleItem[];
   lang: LangCode;
   onPreviewUrl: (title: string, url: string) => void;
-}> = ({ initialTab = 'writing', articles, lang, onPreviewUrl }) => {
+  onAskAbout?: (prompt: string) => void;
+}> = ({ initialTab = 'writing', articles, lang, onPreviewUrl, onAskAbout }) => {
   const t = TRANSLATIONS[lang];
   const [tab, setTab] = useState<'writing' | 'github'>(initialTab);
   const [viewMode, setViewMode] = useState<'grid' | 'stack'>('grid');
+  const [activeArticle, setActiveArticle] = useState<ArticleItem | null>(null);
   const [writingLayout, setWritingLayout] = useState<WritingLayout>(() => {
     if (typeof window === 'undefined') return 'editorial';
     const saved = window.localStorage.getItem('kui-writing-layout');
@@ -226,6 +231,7 @@ export const WorkPage: React.FC<{
 
   useEffect(() => {
     setTab(initialTab);
+    setActiveArticle(null);
   }, [initialTab]);
 
   useEffect(() => {
@@ -272,6 +278,25 @@ export const WorkPage: React.FC<{
         : articles.filter((a) => a.category === articleCat),
     [articleCat, articles]
   );
+
+  if (tab === 'writing' && activeArticle) {
+    return (
+      <Suspense fallback={<WidgetFallback minHeight="min-h-[60vh]" />}>
+        <ArticleReader
+          article={activeArticle}
+          allArticles={articles}
+          lang={lang}
+          onBack={() => setActiveArticle(null)}
+          onSelectArticle={(next) => setActiveArticle(next)}
+          onAskAbout={(prompt) => {
+            setActiveArticle(null);
+            if (onAskAbout) onAskAbout(prompt);
+            else onPreviewUrl(activeArticle.title, activeArticle.url);
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <motion.div
@@ -546,7 +571,7 @@ export const WorkPage: React.FC<{
                       key={article.id}
                       index={idx}
                       tiltMax={2.2}
-                      onClick={() => onPreviewUrl(article.title, article.url)}
+                      onClick={() => setActiveArticle(article)}
                       className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:h-[268px] md:grid-cols-12"
                     >
                       <div
@@ -626,7 +651,7 @@ export const WorkPage: React.FC<{
                     key={article.id}
                     index={idx}
                     tiltMax={3.4}
-                    onClick={() => onPreviewUrl(article.title, article.url)}
+                    onClick={() => setActiveArticle(article)}
                     className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
                   >
                     <ArticleCover article={article} index={idx} variant="grid" />
@@ -686,7 +711,7 @@ export const WorkPage: React.FC<{
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.24, delay: Math.min(idx * 0.03, 0.2) }}
-                    onClick={() => onPreviewUrl(article.title, article.url)}
+                    onClick={() => setActiveArticle(article)}
                     className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition hover:bg-[var(--surface-hover)] sm:gap-4 sm:px-5"
                   >
                     <ArticleCover article={article} index={idx} variant="list" />
