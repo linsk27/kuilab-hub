@@ -15,7 +15,7 @@ const DEFAULT_LABELS: Record<LangCode, string> = {
   fr: 'Kui-chan peint sur le mur…',
 };
 
-const CUTOUT_URL = '/xiaokui-cutout.png';
+const CUTOUT_URL = '/xiaokui-cutout.png?v=3';
 
 // Shared preloaded transparent PNG singleton so every loader renders on Frame 1
 let sharedImg: HTMLImageElement | null = null;
@@ -190,20 +190,20 @@ export const XiaokuiSketchLoader: React.FC<XiaokuiSketchLoaderProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       // Compute Xiaokui cutout placement on the right foreground
-      const aspect = img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0.742;
-      const spriteH = Math.min(h * 0.84, w * 0.56);
+      const aspect = img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0.652;
+      const spriteH = Math.min(h * 0.9, w * 0.62);
       const spriteW = spriteH * aspect;
 
-      const bobY = Math.sin(t * 3.1) * 3.2;
-      const swayX = Math.cos(t * 1.9) * 2.2;
-      const rockAngle = Math.sin(t * 2.6) * 0.032;
+      const bobY = Math.sin(t * 2.9) * 3.0;
+      const swayX = Math.cos(t * 1.8) * 2.0;
+      const rockAngle = Math.sin(t * 2.4) * 0.026;
 
-      const cx = Math.min(w * 0.74, w - spriteW * 0.54) + swayX;
-      const bottomY = h * 0.93;
+      const cx = Math.min(w * 0.74, w - spriteW * 0.52) + swayX;
+      const bottomY = h * 0.95;
 
-      // Exact tip of Xiaokui's raised paintbrush (leftmost top corner of cutout: ~0.018, 0.178)
+      // Exact tip of Xiaokui's raised paintbrush on Flagship 1 cutout (~0.018, 0.052)
       const relTipX = (0.018 - 0.5) * spriteW;
-      const relTipY = (0.178 - 1.0) * spriteH;
+      const relTipY = (0.052 - 1.0) * spriteH;
       const cosA = Math.cos(rockAngle);
       const sinA = Math.sin(rockAngle);
       const brushX = cx + relTipX * cosA - relTipY * sinA;
