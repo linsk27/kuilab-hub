@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import xiaokuiFallbackImg from '../../assets/xiaokui-cutout.png?inline';
 
 export type Xiaokui3DPose = 'sit' | 'talk';
 export type Xiaokui3DAction = 'idle' | 'talkCall' | 'talkGossip' | 'sitBack';
@@ -17,7 +18,7 @@ interface Xiaokui3DModelProps {
   className?: string;
 }
 
-const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb';
+const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=2';
 
 /**
  * Real Skeletal-Rigged Three.js PBR 3D Xiaokui Companion.
@@ -38,6 +39,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [fallback2D, setFallback2D] = useState(false);
 
   const stateRef = useRef({
     pose,
@@ -56,12 +58,20 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     const host = hostRef.current;
     if (!host) return;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isCompactMobile = width <= 130;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: isCompactMobile ? 'default' : 'high-performance',
+      });
+    } catch {
+      setFallback2D(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactMobile ? 1.75 : 2));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -76,9 +86,18 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     const scene = new THREE.Scene();
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
+    // Guard PMREM/RoomEnvironment: some mobile WebViews lack HalfFloat HDR render targets
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envTex: THREE.Texture | null = null;
+    try {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+    } catch {
+      pmrem?.dispose();
+      pmrem = null;
+      envTex = null;
+    }
 
     const camera = new THREE.PerspectiveCamera(30, width / Math.max(1, height), 0.1, 40);
     camera.position.set(0, 0.94, 4.15);
@@ -157,75 +176,88 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     const tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 
     const loader = new GLTFLoader();
-    loader.load(
-      RIGGED_MODEL_URL,
-      (gltf) => {
-        if (disposed) return;
-        const model = gltf.scene;
+    let retryTimer = 0;
+    const loadRiggedModel = (attempt: number) => {
+      loader.load(
+        attempt === 0 ? RIGGED_MODEL_URL : `${RIGGED_MODEL_URL}&r=${attempt}`,
+        (gltf) => {
+          if (disposed) return;
+          const model = gltf.scene;
 
-        // Model is already 1.70m tall, Y-up, facing +Z. Scale slightly to fill frame cleanly.
-        model.scale.setScalar(1.06);
+          // Model is already 1.70m tall, Y-up, facing +Z. Scale slightly to fill frame cleanly.
+          model.scale.setScalar(1.06);
 
-        model.traverse((obj) => {
-          if ((obj as THREE.SkinnedMesh).isSkinnedMesh || (obj as THREE.Mesh).isMesh) {
-            const mesh = obj as THREE.Mesh;
-            // Critical for animated SkinnedMeshes: prevent frustum culling from stale bind-pose bounds
-            mesh.frustumCulled = false;
-            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            for (const m of mats) {
-              const std = m as THREE.MeshStandardMaterial;
-              if (std && 'envMapIntensity' in std) {
-                std.envMapIntensity = 0.64;
-                if (std.roughness !== undefined) {
-                  std.roughness = Math.max(0.45, Math.min(0.88, std.roughness));
+          model.traverse((obj) => {
+            if ((obj as THREE.SkinnedMesh).isSkinnedMesh || (obj as THREE.Mesh).isMesh) {
+              const mesh = obj as THREE.Mesh;
+              // Critical for animated SkinnedMeshes: prevent frustum culling from stale bind-pose bounds
+              mesh.frustumCulled = false;
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const m of mats) {
+                const std = m as THREE.MeshStandardMaterial;
+                if (std && 'envMapIntensity' in std) {
+                  std.envMapIntensity = envTex ? 0.64 : 0.2;
+                  if (std.roughness !== undefined) {
+                    std.roughness = Math.max(0.45, Math.min(0.88, std.roughness));
+                  }
+                  std.needsUpdate = true;
                 }
-                std.needsUpdate = true;
               }
             }
+            if ((obj as THREE.Bone).isBone) {
+              if (obj.name === 'mixamorigSpine') bones.spine = obj;
+              else if (obj.name === 'mixamorigSpine1') bones.spine1 = obj;
+              else if (obj.name === 'mixamorigNeck') bones.neck = obj;
+              else if (obj.name === 'mixamorigHead') bones.head = obj;
+              else if (obj.name === 'mixamorigLeftLeg') bones.leftLeg = obj;
+              else if (obj.name === 'mixamorigRightLeg') bones.rightLeg = obj;
+            }
+          });
+
+          mixer = new THREE.AnimationMixer(model);
+          const clips = gltf.animations || [];
+          const sitClip =
+            clips.find((c) => c.name.toLowerCase().includes('sit')) || clips[0] || null;
+          const talkClip =
+            clips.find((c) => c.name.toLowerCase().includes('talk')) || clips[1] || sitClip;
+
+          if (sitClip) {
+            sitAction = mixer.clipAction(sitClip);
+            sitAction.setLoop(THREE.LoopRepeat, Infinity);
           }
-          if ((obj as THREE.Bone).isBone) {
-            if (obj.name === 'mixamorigSpine') bones.spine = obj;
-            else if (obj.name === 'mixamorigSpine1') bones.spine1 = obj;
-            else if (obj.name === 'mixamorigNeck') bones.neck = obj;
-            else if (obj.name === 'mixamorigHead') bones.head = obj;
-            else if (obj.name === 'mixamorigLeftLeg') bones.leftLeg = obj;
-            else if (obj.name === 'mixamorigRightLeg') bones.rightLeg = obj;
+          if (talkClip && talkClip !== sitClip) {
+            talkAction = mixer.clipAction(talkClip);
+            talkAction.setLoop(THREE.LoopRepeat, Infinity);
           }
-        });
 
-        mixer = new THREE.AnimationMixer(model);
-        const clips = gltf.animations || [];
-        const sitClip =
-          clips.find((c) => c.name.toLowerCase().includes('sit')) || clips[0] || null;
-        const talkClip =
-          clips.find((c) => c.name.toLowerCase().includes('talk')) || clips[1] || sitClip;
+          activeClip = stateRef.current.pose;
+          const initialAction = activeClip === 'talk' ? talkAction || sitAction : sitAction;
+          if (initialAction) {
+            initialAction.reset().play();
+            // Immediately evaluate pose frame 0 so there is never an A-Pose flash!
+            mixer.update(0.016);
+          }
 
-        if (sitClip) {
-          sitAction = mixer.clipAction(sitClip);
-          sitAction.setLoop(THREE.LoopRepeat, Infinity);
+          loadedRoot = model;
+          pivot.add(model);
+          setFallback2D(false);
+          setLoaded(true);
+        },
+        undefined,
+        (err) => {
+          if (disposed) return;
+          console.error(`Xiaokui 3D rigged GLB load error (attempt ${attempt + 1}):`, err);
+          if (attempt < 2) {
+            retryTimer = window.setTimeout(() => {
+              if (!disposed) loadRiggedModel(attempt + 1);
+            }, 900);
+          } else {
+            setFallback2D(true);
+          }
         }
-        if (talkClip && talkClip !== sitClip) {
-          talkAction = mixer.clipAction(talkClip);
-          talkAction.setLoop(THREE.LoopRepeat, Infinity);
-        }
-
-        activeClip = stateRef.current.pose;
-        const initialAction = activeClip === 'talk' ? talkAction || sitAction : sitAction;
-        if (initialAction) {
-          initialAction.reset().play();
-          // Immediately evaluate pose frame 0 so there is never an A-Pose flash!
-          mixer.update(0.016);
-        }
-
-        loadedRoot = model;
-        pivot.add(model);
-        setLoaded(true);
-      },
-      undefined,
-      (err) => {
-        console.error('Xiaokui 3D rigged GLB load error:', err);
-      }
-    );
+      );
+    };
+    loadRiggedModel(0);
 
     // Interactive 360° Drag Orbit + Cursor Look-At
     let dragActive = false;
@@ -288,7 +320,13 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       }
     };
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      if (!disposed) setFallback2D(true);
+    };
+
     const dom = renderer.domElement;
+    dom.addEventListener('webglcontextlost', onContextLost);
     dom.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove, { passive: true });
     dom.addEventListener('pointerup', onUp);
@@ -419,27 +457,59 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     return () => {
       disposed = true;
+      window.clearTimeout(retryTimer);
       window.cancelAnimationFrame(rafId);
+      dom.removeEventListener('webglcontextlost', onContextLost);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       dom.removeEventListener('pointerup', onUp);
       dom.removeEventListener('pointercancel', onUp);
       shadowTex.dispose();
       shadowMat.dispose();
-      envTex.dispose();
-      pmrem.dispose();
+      envTex?.dispose();
+      pmrem?.dispose();
       renderer.dispose();
       if (dom.parentElement === host) host.removeChild(dom);
     };
   }, [width, height]);
 
+  if (fallback2D) {
+    return (
+      <button
+        type="button"
+        onClick={() => stateRef.current.onClickModel?.()}
+        style={{ width: `${width}px`, height: `${height}px` }}
+        className={`relative flex cursor-pointer items-end justify-center select-none ${className}`}
+      >
+        <img
+          src={xiaokuiFallbackImg}
+          alt="Xiaokui"
+          className="h-[78%] w-auto object-contain drop-shadow-sm"
+          draggable={false}
+        />
+      </button>
+    );
+  }
+
   return (
     <div
-      ref={hostRef}
       style={{ width: `${width}px`, height: `${height}px` }}
-      className={`relative cursor-grab select-none active:cursor-grabbing ${
-        loaded ? 'opacity-100' : 'opacity-0'
-      } transition-opacity duration-500 ${className}`}
-    />
+      className={`relative cursor-grab select-none active:cursor-grabbing ${className}`}
+    >
+      <div
+        ref={hostRef}
+        className={`h-full w-full transition-opacity duration-500 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-[44%] flex justify-center"
+        >
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400/70" />
+        </div>
+      )}
+    </div>
   );
 };
