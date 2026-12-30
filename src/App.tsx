@@ -134,7 +134,7 @@ export default function App() {
       : ''
   );
   const t = TRANSLATIONS[lang];
-  const [ambientMode, setAmbientMode] = useState<AmbientMode>('life');
+  const [ambientMode, setAmbientMode] = useState<AmbientMode>('grid');
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     const saved = window.localStorage.getItem('kui-sfx');

@@ -48,6 +48,8 @@ export interface ArticleItem {
   category: string;
   title: string;
   url: string;
+  cover?: string;
+  summary?: string;
 }
 
 export type AgentAction =

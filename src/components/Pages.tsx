@@ -127,6 +127,57 @@ export const LabPage: React.FC<{ theme: ThemeMode; lang: LangCode }> = ({ theme,
   );
 };
 
+const ArticleCover: React.FC<{
+  article: ArticleItem;
+  index: number;
+  featured?: boolean;
+}> = ({ article, index, featured = false }) => {
+  const [failed, setFailed] = useState(false);
+  const idxLabel = String(index + 1).padStart(2, '0');
+
+  if (!article.cover || failed) {
+    return (
+      <div
+        className={`bg-dot-matrix relative flex w-full flex-col justify-between overflow-hidden bg-[var(--bg)] p-4 ${
+          featured ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[250px]' : 'aspect-[16/10]'
+        }`}
+      >
+        <div className="font-mono-ui flex items-center justify-between text-[10px] tracking-[0.16em] text-[var(--text-3)]">
+          <span>{idxLabel}</span>
+          <span>{article.category}</span>
+        </div>
+        <div className="font-mono-ui text-xs tracking-wider text-[var(--text-3)] opacity-70">
+          GBLOG · KUILAB
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`relative w-full overflow-hidden bg-[var(--surface-solid)] ${
+        featured ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[260px]' : 'aspect-[16/10]'
+      }`}
+    >
+      <img
+        src={article.cover}
+        alt={article.title}
+        loading={featured ? 'eager' : 'lazy'}
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/22 via-transparent to-black/5"
+      />
+      <span className="font-mono-ui absolute left-3 top-3 rounded-full border border-white/20 bg-black/55 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-white backdrop-blur-md">
+        {featured ? `${idxLabel} · LATEST` : article.category}
+      </span>
+    </div>
+  );
+};
+
 export const WorkPage: React.FC<{
   initialTab?: 'writing' | 'github';
   articles: ArticleItem[];
@@ -137,11 +188,7 @@ export const WorkPage: React.FC<{
   const [tab, setTab] = useState<'writing' | 'github'>(initialTab);
   const [viewMode, setViewMode] = useState<'grid' | 'stack'>('grid');
   const [morphedProject, setMorphedProject] = useState<ProjectItem | null>(null);
-  const [hoveredArticle, setHoveredArticle] = useState<{
-    article: ArticleItem;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [articleCat, setArticleCat] = useState<string>(ALL_CAT);
 
   useEffect(() => {
     setTab(initialTab);
@@ -179,6 +226,20 @@ export const WorkPage: React.FC<{
         : localizedProjects.filter((p) => p.category === cat),
     [cat, localizedProjects]
   );
+
+  const articleCategories = useMemo(
+    () => [ALL_CAT, ...Array.from(new Set(articles.map((a) => a.category).filter(Boolean)))],
+    [articles]
+  );
+  const visibleArticles = useMemo(
+    () =>
+      articleCat === ALL_CAT
+        ? articles
+        : articles.filter((a) => a.category === articleCat),
+    [articleCat, articles]
+  );
+  const featuredArticle = articleCat === ALL_CAT && visibleArticles.length > 0 ? visibleArticles[0] : null;
+  const gridArticles = featuredArticle ? visibleArticles.slice(1) : visibleArticles;
 
   return (
     <motion.div
@@ -402,71 +463,139 @@ export const WorkPage: React.FC<{
       </AnimatePresence>
 
       {tab === 'writing' && (
-        <div
-          onMouseLeave={() => setHoveredArticle(null)}
-          className="kui-panel relative divide-y divide-[var(--border)] overflow-hidden rounded-2xl"
-        >
-          {articles.map((article) => (
-            <div
-              key={article.id}
-              onClick={() => onPreviewUrl(article.title, article.url)}
-              onMouseEnter={(e) =>
-                setHoveredArticle({ article, x: e.clientX, y: e.clientY })
-              }
-              onMouseMove={(e) =>
-                setHoveredArticle({ article, x: e.clientX, y: e.clientY })
-              }
-              className="group flex cursor-pointer items-center justify-between gap-4 px-5 py-4 transition hover:bg-[var(--surface-hover)]"
+        <div className="space-y-5">
+          {/* Category Filter Strip */}
+          {articleCategories.length > 2 && (
+            <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              {articleCategories.map((c) => {
+                const active = c === articleCat;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setArticleCat(c)}
+                    className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${
+                      active
+                        ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {c === ALL_CAT ? t.workTabs.all : c}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Featured Lead Story Card (#01) */}
+          {featuredArticle && (
+            <article
+              onClick={() => onPreviewUrl(featuredArticle.title, featuredArticle.url)}
+              onPointerMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
+                e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
+              }}
+              className="kui-panel kui-panel-interactive kui-spotlight-card group grid cursor-pointer grid-cols-1 overflow-hidden rounded-2xl md:grid-cols-12"
             >
-              <div className="min-w-0">
-                <div className="truncate text-[15px] font-medium text-[var(--text)]">
-                  {article.title}
+              <div className="md:col-span-7">
+                <ArticleCover article={featuredArticle} index={0} featured />
+              </div>
+
+              <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 md:col-span-5">
+                <div className="space-y-2.5">
+                  <div className="font-mono-ui flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
+                    <span className="rounded-md border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-2)]">
+                      {featuredArticle.category}
+                    </span>
+                    <span>{featuredArticle.date}</span>
+                  </div>
+
+                  <h2 className="text-lg font-semibold leading-snug tracking-tight text-[var(--text)] transition-colors sm:text-xl">
+                    {featuredArticle.title}
+                  </h2>
+
+                  {featuredArticle.summary && (
+                    <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-2)] sm:text-[13px]">
+                      {featuredArticle.summary}
+                    </p>
+                  )}
                 </div>
-                <div className="font-mono-ui mt-1 text-[11px] text-[var(--text-3)]">
-                  {article.date}
+
+                <div className="flex items-center justify-between border-t border-[var(--border)] pt-3.5">
+                  <span className="font-mono-ui text-[11px] text-[var(--text-3)]">
+                    {t.workTabs.readHereHint}
+                  </span>
+                  <a
+                    href={featuredArticle.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                  >
+                    <span>GBlog</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
                 </div>
               </div>
-              <a
-                href={article.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="shrink-0 text-[var(--text-3)] transition group-hover:text-[var(--text)]"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-              </a>
-            </div>
-          ))}
+            </article>
+          )}
 
-          {/* Floating Cursor-Following Hover Preview Card (Rauno style) */}
-          <AnimatePresence>
-            {hoveredArticle && (
-              <motion.div
-                key={hoveredArticle.article.id}
-                initial={{ opacity: 0, scale: 0.94 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.94 }}
-                transition={{ duration: 0.14 }}
-                style={{
-                  left: Math.min(hoveredArticle.x + 18, window.innerWidth - 310),
-                  top: Math.max(64, hoveredArticle.y - 108),
-                }}
-                className="kui-glass pointer-events-none fixed z-50 hidden w-[288px] rounded-xl border border-[var(--border-strong)] p-3.5 shadow-2xl md:block"
-              >
-                <div className="font-mono-ui flex items-center justify-between text-[10px] text-[var(--text-3)]">
-                  <span>{hoveredArticle.article.category}</span>
-                  <span>{hoveredArticle.article.date}</span>
-                </div>
-                <div className="mt-1.5 text-xs font-semibold leading-snug text-[var(--text)]">
-                  {hoveredArticle.article.title}
-                </div>
-                <div className="font-mono-ui mt-2.5 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[10px] text-[var(--text-2)]">
-                  <span>GBLOG · RSS</span>
-                  <span>{t.workTabs.readHereHint}</span>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Editorial Visual Card Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {gridArticles.map((article, idx) => {
+              const displayIdx = featuredArticle ? idx + 1 : idx;
+              return (
+                <article
+                  key={article.id}
+                  onClick={() => onPreviewUrl(article.title, article.url)}
+                  onPointerMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    e.currentTarget.style.setProperty('--sx', `${e.clientX - rect.left}px`);
+                    e.currentTarget.style.setProperty('--sy', `${e.clientY - rect.top}px`);
+                  }}
+                  className="kui-panel kui-panel-interactive kui-spotlight-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl"
+                >
+                  <ArticleCover article={article} index={displayIdx} />
+
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                    <div className="space-y-1.5">
+                      <div className="font-mono-ui flex items-center justify-between text-[10.5px] text-[var(--text-3)]">
+                        <span>{String(displayIdx + 1).padStart(2, '0')}</span>
+                        <span>{article.date}</span>
+                      </div>
+
+                      <h3 className="line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-tight text-[var(--text)]">
+                        {article.title}
+                      </h3>
+
+                      {article.summary && (
+                        <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-3)]">
+                          {article.summary}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[var(--border)] pt-2.5">
+                      <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
+                        gblog.kuilab.cn
+                      </span>
+                      <a
+                        href={article.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={t.header.openOriginal}
+                        className="text-[var(--text-3)] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--text)]"
+                      >
+                        <ArrowUpRight className="h-4 w-4" />
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </div>
       )}
     </motion.div>
