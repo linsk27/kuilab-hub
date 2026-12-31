@@ -552,7 +552,7 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
                       onClick={(e) => e.stopPropagation()}
                       className="font-mono-ui inline-flex items-center justify-center gap-1 rounded-xl border border-current/25 py-1.5 text-[10px] transition hover:bg-current/10"
                     >
-                      <span>B站</span>
+                      <span>{lang === 'zh' ? 'B站' : 'Bilibili'}</span>
                       <ArrowUpRight className="h-3 w-3" />
                     </a>
                   </div>

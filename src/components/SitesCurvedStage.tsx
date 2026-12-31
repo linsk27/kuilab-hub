@@ -25,8 +25,43 @@ const STAGE_COPY: Record<LangCode, { openExternal: string }> = {
   fr: { openExternal: 'Ouvrir le site' },
 };
 
-const SitePanelArtwork: React.FC<{ site: LiveSite; active: boolean }> = ({ site, active }) => {
+const ARTWORK_COPY: Record<
+  LangCode,
+  {
+    gblogHeadline: string;
+    interviewHeadline: string;
+    rubric: [string, string, string];
+  }
+> = {
+  zh: {
+    gblogHeadline: 'AI Agent 工程化与 Skill Hub 架构演进',
+    interviewHeadline: '别急着背答案，先把这道题讲明白。',
+    rubric: ['架构原理', '边界追问', '表达清晰'],
+  },
+  en: {
+    gblogHeadline: 'AI Agent Engineering & Skill Hub Architecture',
+    interviewHeadline: 'Don’t memorize—explain how the system works.',
+    rubric: ['Architecture', 'Edge Cases', 'Clarity'],
+  },
+  ja: {
+    gblogHeadline: 'AI Agent 設計と Skill Hub アーキテクチャ',
+    interviewHeadline: '暗記より先に、仕組みを自分の言葉で説明しよう。',
+    rubric: ['設計原理', '境界深掘り', '説明の明確さ'],
+  },
+  fr: {
+    gblogHeadline: 'Ingénierie d’Agents IA & Architecture Skill Hub',
+    interviewHeadline: 'Explique d’abord le mécanisme avant de réciter.',
+    rubric: ['Architecture', 'Cas limites', 'Clarté'],
+  },
+};
+
+const SitePanelArtwork: React.FC<{ site: LiveSite; active: boolean; lang: LangCode }> = ({
+  site,
+  active,
+  lang,
+}) => {
   const [tick, setTick] = useState(0);
+  const art = ARTWORK_COPY[lang];
 
   useEffect(() => {
     if (site.id !== 'dsmoney' || !active) return;
@@ -52,7 +87,7 @@ const SitePanelArtwork: React.FC<{ site: LiveSite; active: boolean }> = ({ site,
                 FEATURED
               </div>
               <div className="text-xs font-semibold leading-snug text-[var(--text)] sm:text-sm">
-                AI Agent 工程化与 Skill Hub 架构演进
+                {art.gblogHeadline}
               </div>
               <div className="space-y-1.5 pt-1">
                 <div className="h-1.5 w-full rounded-full bg-[var(--border-strong)]/55" />
@@ -98,13 +133,13 @@ const SitePanelArtwork: React.FC<{ site: LiveSite; active: boolean }> = ({ site,
         <div className="relative my-auto pt-2">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-solid)]/90 p-3.5">
             <div className="text-xs font-semibold text-[var(--text)] sm:text-sm">
-              别急着背答案，先把这道题讲明白。
+              {art.interviewHeadline}
             </div>
             <div className="mt-3 space-y-2">
               {[
-                { label: '架构原理', pct: '92%' },
-                { label: '边界追问', pct: '84%' },
-                { label: '表达清晰', pct: '96%' },
+                { label: art.rubric[0], pct: '92%' },
+                { label: art.rubric[1], pct: '84%' },
+                { label: art.rubric[2], pct: '96%' },
               ].map((bar) => (
                 <div key={bar.label} className="flex items-center gap-2">
                   <span className="font-mono-ui w-12 shrink-0 text-[9.5px] text-[var(--text-3)]">
@@ -455,7 +490,7 @@ export const SitesCurvedStage: React.FC<SitesCurvedStageProps> = ({
                 </div>
 
                 <div className="relative flex-1 overflow-hidden bg-[var(--bg)]/60">
-                  <SitePanelArtwork site={site} active={isFocused && !isReflection} />
+                  <SitePanelArtwork site={site} active={isFocused && !isReflection} lang={lang} />
 
                   {isFocused && !isReflection && (
                     <div

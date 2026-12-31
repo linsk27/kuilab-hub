@@ -278,16 +278,30 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           `KERNEL    KUI-OS v3.0 · React 19 + Three.js r188`,
           `THEME     ${isDark ? 'Deep Graphite (#363940)' : 'Pure White (#FFFFFF)'}  ·  LOCAL ${nowStr}`,
           `MASCOT    Xiaokui 3D Rigged (52 bones · Raycast active)`,
-          `SITES     gblog · 面试边注 · 大肥鱼账本 · Signal Atlas`,
+          `SITES     ${
+            lang === 'zh'
+              ? 'gblog · 面试边注 · 大肥鱼账本 · Signal Atlas'
+              : lang === 'ja'
+                ? 'gblog · 面接辺注 · 大肥魚家計簿 · Signal Atlas'
+                : 'gblog · Interview Margin · Dafeiyu Ledger · Signal Atlas'
+          }`,
         ].join('\n')
       );
       return;
     }
 
     if (lower === 'whoami') {
+      const roleText =
+        lang === 'zh'
+          ? PROFILE.role
+          : lang === 'ja'
+            ? 'AI アプリケーション & フルスタックエンジニア'
+            : lang === 'fr'
+              ? 'Ingénieur Full-Stack & Applications IA'
+              : 'AI Application & Full-Stack Engineer';
       push(
         'out',
-        `${PROFILE.handle} (${PROFILE.alias})\nRole:   ${PROFILE.role}\nGitHub: ${PROFILE.github}\nBlog:   ${PROFILE.blog}\nWeChat: ${PROFILE.wechat}`
+        `${PROFILE.handle} (${PROFILE.alias})\nRole:   ${roleText}\nGitHub: ${PROFILE.github}\nBlog:   ${PROFILE.blog}\nWeChat: ${PROFILE.wechat}`
       );
       return;
     }

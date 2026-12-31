@@ -88,8 +88,30 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
             <div className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg)]/80 p-0.5">
               {(
                 [
-                  { id: 'topo', label: lang === 'zh' ? '山脉' : 'Topo', Icon: Mountain },
-                  { id: 'prism', label: lang === 'zh' ? '光波' : 'Prism', Icon: Gem },
+                  {
+                    id: 'topo',
+                    label:
+                      lang === 'zh'
+                        ? '山脉'
+                        : lang === 'ja'
+                          ? '山脈'
+                          : lang === 'fr'
+                            ? 'Relief'
+                            : 'Topo',
+                    Icon: Mountain,
+                  },
+                  {
+                    id: 'prism',
+                    label:
+                      lang === 'zh'
+                        ? '光波'
+                        : lang === 'ja'
+                          ? '光波'
+                          : lang === 'fr'
+                            ? 'Prisme'
+                            : 'Prism',
+                    Icon: Gem,
+                  },
                   { id: '2d', label: '2D', Icon: Grid2x2 },
                 ] as const
               ).map(({ id, label, Icon }) => (

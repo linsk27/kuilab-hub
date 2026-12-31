@@ -230,7 +230,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang;
+    const htmlLang = lang === 'zh' ? 'zh-CN' : lang;
+    document.documentElement.lang = htmlLang;
+    document.documentElement.setAttribute('translate', 'no');
   }, [lang]);
 
   // Auto-detect visitor IP / VPN country on load and adapt default language
@@ -282,17 +284,10 @@ export default function App() {
       }
 
       const manualLang = window.localStorage.getItem('kui-lang-manual');
-      const manualCountry = window.localStorage.getItem('kui-lang-manual-country') || '';
 
-      // Respect user's manual override while on the same IP country;
-      // if visitor switched VPN to a new country (or never manually overrode), auto-adapt!
-      if (isValidLang(manualLang) && country && manualCountry === country) {
+      // Always honor the visitor's explicit language choice — never let VPN/IP flips overwrite it!
+      if (isValidLang(manualLang)) {
         return;
-      }
-
-      if (manualCountry && country && manualCountry !== country) {
-        window.localStorage.removeItem('kui-lang-manual');
-        window.localStorage.removeItem('kui-lang-manual-country');
       }
 
       window.localStorage.setItem('kui-lang-auto', detectedLang);

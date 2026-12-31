@@ -301,7 +301,15 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
               <button
                 type="button"
                 onClick={() => setResumeLayout('spread')}
-                title={lang === 'zh' ? '双页全览' : '2-Page Spread'}
+                title={
+                  lang === 'zh'
+                    ? '双页全览'
+                    : lang === 'ja'
+                      ? '見開き表示'
+                      : lang === 'fr'
+                        ? 'Vue 2 pages'
+                        : '2-Page Spread'
+                }
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
                   resumeLayout === 'spread'
                     ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
@@ -309,12 +317,28 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
                 }`}
               >
                 <Columns2 className="h-3 w-3" />
-                <span>{lang === 'zh' ? '全览' : 'Spread'}</span>
+                <span>
+                  {lang === 'zh'
+                    ? '全览'
+                    : lang === 'ja'
+                      ? '見開き'
+                      : lang === 'fr'
+                        ? 'Double'
+                        : 'Spread'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setResumeLayout('single')}
-                title={lang === 'zh' ? '单页放大' : 'Full Width'}
+                title={
+                  lang === 'zh'
+                    ? '单页放大'
+                    : lang === 'ja'
+                      ? '拡大表示'
+                      : lang === 'fr'
+                        ? 'Pleine largeur'
+                        : 'Full Width'
+                }
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
                   resumeLayout === 'single'
                     ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
@@ -322,7 +346,15 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
                 }`}
               >
                 <Rows2 className="h-3 w-3" />
-                <span>{lang === 'zh' ? '大图' : 'Large'}</span>
+                <span>
+                  {lang === 'zh'
+                    ? '大图'
+                    : lang === 'ja'
+                      ? '拡大'
+                      : lang === 'fr'
+                        ? 'Large'
+                        : 'Large'}
+                </span>
               </button>
             </div>
 
@@ -375,10 +407,18 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
                   resumeLayout === 'spread'
                     ? lang === 'zh'
                       ? '点击放大阅读'
-                      : 'Click to enlarge'
+                      : lang === 'ja'
+                        ? 'クリックで拡大'
+                        : lang === 'fr'
+                          ? 'Cliquer pour agrandir'
+                          : 'Click to enlarge'
                     : lang === 'zh'
                       ? '点击切回双页全览'
-                      : 'Click for 2-page overview'
+                      : lang === 'ja'
+                        ? 'クリックで見開きに戻す'
+                        : lang === 'fr'
+                          ? 'Revenir à la vue 2 pages'
+                          : 'Click for 2-page overview'
                 }
                 className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-[var(--border)] bg-white shadow-[0_10px_30px_-14px_rgba(0,0,0,0.22)] transition-transform duration-200 hover:border-[var(--border-strong)]"
               >

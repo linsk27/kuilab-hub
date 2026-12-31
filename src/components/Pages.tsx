@@ -688,7 +688,18 @@ export const WorkPage: React.FC<{
                 { id: 'editorial' as WritingLayout, label: t.workTabs.editorial, icon: Rows2 },
                 { id: 'grid' as WritingLayout, label: t.workTabs.grid, icon: LayoutGrid },
                 { id: 'list' as WritingLayout, label: t.workTabs.list, icon: LayoutList },
-                { id: 'dome' as WritingLayout, label: lang === 'zh' ? '3D 穹顶' : '3D Dome', icon: Globe },
+                {
+                  id: 'dome' as WritingLayout,
+                  label:
+                    lang === 'zh'
+                      ? '3D 穹顶'
+                      : lang === 'ja'
+                        ? '3D ドーム'
+                        : lang === 'fr'
+                          ? 'Dôme 3D'
+                          : '3D Dome',
+                  icon: Globe,
+                },
               ]}
               activeId={writingLayout}
               onChange={handleChangeWritingLayout}
@@ -985,6 +996,28 @@ export const AboutPage: React.FC<{
     fr: { lanyard: 'Badge 3D', receipt: 'Ticket' },
   };
 
+  const localizedFocusAreas: Record<LangCode, { group: string; items: string[] }[]> = {
+    zh: RESUME.focusAreas,
+    en: [
+      { group: 'Frontend', items: ['Vue 2/3', 'React', 'Nuxt 3', 'TypeScript'] },
+      { group: 'AI Engineering', items: ['AI Agent', 'RAG', 'Embedding', 'Vector Search'] },
+      { group: 'Backend & Tooling', items: ['Flask', 'MySQL', 'RESTful API', 'Vite / Nginx'] },
+      { group: 'Visualization', items: ['Three.js', 'ECharts', 'Canvas / 3D', 'WebGL'] },
+    ],
+    ja: [
+      { group: 'フロントエンド', items: ['Vue 2/3', 'React', 'Nuxt 3', 'TypeScript'] },
+      { group: 'AI アプリ開発', items: ['AI Agent', 'RAG', 'Embedding', 'ベクトル検索'] },
+      { group: 'バックエンド・基盤', items: ['Flask', 'MySQL', 'RESTful API', 'Vite / Nginx'] },
+      { group: 'ビジュアライゼーション', items: ['Three.js', 'ECharts', 'Canvas / 3D', 'WebGL'] },
+    ],
+    fr: [
+      { group: 'Frontend', items: ['Vue 2/3', 'React', 'Nuxt 3', 'TypeScript'] },
+      { group: 'Ingénierie IA', items: ['Agent IA', 'RAG', 'Embedding', 'Recherche vectorielle'] },
+      { group: 'Backend & Outils', items: ['Flask', 'MySQL', 'API REST', 'Vite / Nginx'] },
+      { group: 'Visualisation', items: ['Three.js', 'ECharts', 'Canvas / 3D', 'WebGL'] },
+    ],
+  };
+
   return (
     <motion.div
       key="page-about"
@@ -1068,7 +1101,7 @@ export const AboutPage: React.FC<{
 
           {/* Hairline 2x2 Focus Matrix (no chunky nested boxes) */}
           <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-y border-[var(--border)] py-5 sm:grid-cols-2">
-            {RESUME.focusAreas.map((area, idx) => (
+            {localizedFocusAreas[lang].map((area, idx) => (
               <div key={area.group} className="space-y-1">
                 <div className="font-mono-ui flex items-center gap-2 text-[11px] font-semibold text-[var(--text)]">
                   <span className="text-[10px] text-[var(--text-3)]">0{idx + 1}</span>

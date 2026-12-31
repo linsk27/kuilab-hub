@@ -427,7 +427,15 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           {LAB_FEATURES.XIAOKUI_MASCOT && (
             <div
               className="pointer-events-none absolute bottom-[calc(100%-58px)] right-12 z-20 hidden sm:block"
-              data-cursor={isAnyStreaming ? 'AI · THINKING' : '3D · 互动'}
+              data-cursor={
+                isAnyStreaming
+                  ? 'AI · THINKING'
+                  : lang === 'zh'
+                    ? '3D · 互动'
+                    : lang === 'ja'
+                      ? '3D · タッチ'
+                      : '3D · PLAY'
+              }
             >
               <div className="pointer-events-auto">
                 <Suspense fallback={<div className="h-[144px] w-[110px]" aria-hidden="true" />}>

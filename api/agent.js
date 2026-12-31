@@ -48,7 +48,7 @@ async function callSingleModel({ baseUrl, apiKey, model, messages, maxTokens, re
   const payload = {
     model,
     stream: true,
-    temperature: 0.68,
+    temperature: 0.56,
     max_tokens: maxTokens || 960,
     messages,
   };
@@ -168,10 +168,10 @@ async function streamLiveLLM(prompt, history, kbChunks, slotResult, kbStats, lan
     : [];
 
   const LANG_SUFFIX = {
-    zh: '',
-    en: '\n\n[Reply strictly in natural English only. Translate any Chinese knowledge snippets into English.]',
-    ja: '\n\n[必ず自然な日本語のみで回答してください。中国語を混ぜないでください。]',
-    fr: '\n\n[Réponds uniquement en français naturel. Traduis toute information chinoise en français.]',
+    zh: '\n\n[请严格仅用自然简体中文回答，不要夹杂外语段落。]',
+    en: '\n\n[Reply 100% in natural English ONLY. Translate any Chinese terms cleanly; output ZERO Chinese characters.]',
+    ja: '\n\n[必ず 100% 自然な日本語のみで回答してください。簡体字中国語を一切混ぜないでください。]',
+    fr: '\n\n[Réponds 100 % en français naturel uniquement. Traduis tous les termes chinois ; zéro caractère chinois.]',
   };
 
   const messages = [

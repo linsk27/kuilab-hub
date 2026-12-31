@@ -17,22 +17,30 @@ interface BadgeBody {
   vrot: number;
 }
 
-const LABELS = [
-  { text: 'AI Agent', inverted: true },
-  { text: 'LLM / RAG', inverted: false },
-  { text: 'MCP Protocol', inverted: false },
-  { text: 'Generative UI', inverted: true },
-  { text: 'React 19', inverted: false },
-  { text: 'TypeScript', inverted: true },
-  { text: 'Tailwind v4', inverted: false },
-  { text: 'Canvas / 3D', inverted: false },
-  { text: '竞见', inverted: true },
-  { text: '面试边注', inverted: false },
-  { text: '大肥鱼账本', inverted: false },
-  { text: 'Signal Atlas', inverted: false },
-  { text: 'ProofPR', inverted: false },
-  { text: 'Hugo GBlog', inverted: false },
-];
+function getLabels(lang: LangCode) {
+  return [
+    { text: 'AI Agent', inverted: true },
+    { text: 'LLM / RAG', inverted: false },
+    { text: 'MCP Protocol', inverted: false },
+    { text: 'Generative UI', inverted: true },
+    { text: 'React 19', inverted: false },
+    { text: 'TypeScript', inverted: true },
+    { text: 'Tailwind v4', inverted: false },
+    { text: 'Canvas / 3D', inverted: false },
+    { text: lang === 'zh' ? '竞见' : 'Jingjian', inverted: true },
+    {
+      text: lang === 'zh' ? '面试边注' : lang === 'ja' ? '面接辺注' : 'Interview Margin',
+      inverted: false,
+    },
+    {
+      text: lang === 'zh' ? '大肥鱼账本' : lang === 'ja' ? '大肥魚家計簿' : 'Dafeiyu Ledger',
+      inverted: false,
+    },
+    { text: 'Signal Atlas', inverted: false },
+    { text: 'ProofPR', inverted: false },
+    { text: 'Hugo GBlog', inverted: false },
+  ];
+}
 
 export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
   const t = TRANSLATIONS[lang].physics;
@@ -53,10 +61,12 @@ export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
     zeroGRef.current = zeroG;
   }, [zeroG]);
 
+  const labels = getLabels(lang);
+
   const spawnBodies = () => {
     const stage = stageRef.current;
     const width = stage ? stage.clientWidth : 460;
-    bodiesRef.current = LABELS.map((item, i) => {
+    bodiesRef.current = labels.map((item, i) => {
       const w = Math.max(82, item.text.length * 10.5 + 28);
       const h = 36;
       const col = i % 3;
@@ -76,6 +86,16 @@ export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
       };
     });
   };
+
+  useEffect(() => {
+    const nextLabels = getLabels(lang);
+    bodiesRef.current.forEach((b, i) => {
+      if (nextLabels[i]) {
+        b.label = nextLabels[i].text;
+        b.w = Math.max(82, nextLabels[i].text.length * 10.5 + 28);
+      }
+    });
+  }, [lang]);
 
   useEffect(() => {
     spawnBodies();
@@ -251,9 +271,9 @@ export const PhysicsBadgeWall: React.FC<{ lang: LangCode }> = ({ lang }) => {
         }}
         className="bg-dot-matrix relative min-h-[280px] flex-1 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] select-none touch-none sm:min-h-[340px]"
       >
-        {LABELS.map((item, i) => (
+        {labels.map((item, i) => (
           <div
-            key={item.text}
+            key={`${lang}-${i}`}
             ref={(el) => {
               elRefs.current[i] = el;
             }}

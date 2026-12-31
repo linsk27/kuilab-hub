@@ -89,7 +89,14 @@ export const ThermalReceiptCard: React.FC<{ lang: LangCode }> = ({ lang }) => {
       ['OWNER', `${PROFILE.handle} (${PROFILE.alias})`],
       ['ROLE', PROFILE.role],
       ['STACK', 'LLM · Agent · RAG · React · TS'],
-      ['SITES', 'GBlog / 面试边注 / 大肥鱼账本'],
+      [
+        'SITES',
+        lang === 'zh'
+          ? 'GBlog / 面试边注 / 大肥鱼账本'
+          : lang === 'ja'
+            ? 'GBlog / 面接辺注 / 大肥魚家計簿'
+            : 'GBlog / Interview Margin / Dafeiyu',
+      ],
       ['WECHAT', PROFILE.wechat],
       ['GITHUB', 'github.com/linsk27'],
       ['BLOG', 'gblog.kuilab.cn'],
