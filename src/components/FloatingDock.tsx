@@ -40,19 +40,22 @@ const MagneticDockButton: React.FC<{
     return val - (bounds.x + bounds.width / 2);
   });
 
-  // Smooth macOS-style proximity wave magnification on fine pointers (36px -> 50px)
-  const sizeSync = useTransform(distance, [-110, 0, 110], [36, 50, 36]);
-  const size = useSpring(sizeSync, { mass: 0.14, stiffness: 260, damping: 18 });
+  // Enhanced Apple macOS / React Bits Gaussian proximity magnification (38px -> 58px + 1.28x icon + -10px lift)
+  const sizeSync = useTransform(distance, [-145, -70, 0, 70, 145], [38, 46, 58, 46, 38]);
+  const size = useSpring(sizeSync, { mass: 0.12, stiffness: 280, damping: 16 });
 
-  const liftSync = useTransform(distance, [-110, 0, 110], [0, -6, 0]);
-  const y = useSpring(liftSync, { mass: 0.14, stiffness: 260, damping: 18 });
+  const liftSync = useTransform(distance, [-145, -70, 0, 70, 145], [0, -3, -10, -3, 0]);
+  const y = useSpring(liftSync, { mass: 0.12, stiffness: 280, damping: 16 });
+
+  const iconScaleSync = useTransform(distance, [-145, 0, 145], [1, 1.3, 1]);
+  const iconScale = useSpring(iconScaleSync, { mass: 0.12, stiffness: 280, damping: 16 });
 
   return (
     <motion.button
       ref={ref}
       type="button"
       style={isTouch ? undefined : { width: size, height: size, y }}
-      whileTap={{ scale: 0.92 }}
+      whileTap={{ scale: 0.9 }}
       onClick={() => {
         sfx.tick(680, 0.028);
         onNavigate(item.id);
@@ -61,21 +64,35 @@ const MagneticDockButton: React.FC<{
       aria-label={item.label}
       className={
         isTouch
-          ? `flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors ${
+          ? `relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors ${
               active
                 ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
                 : 'text-[var(--text-2)] active:bg-[var(--surface-hover)]'
             }`
           : `group relative flex cursor-pointer items-center justify-center rounded-full transition-colors ${
               active
-                ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                ? 'bg-[var(--invert-bg)] text-[var(--invert-text)] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)]'
                 : 'text-[var(--text-2)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
             }`
       }
     >
-      <Icon className={isTouch ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
+      <motion.span
+        style={isTouch ? undefined : { scale: iconScale }}
+        className="flex items-center justify-center"
+      >
+        <Icon className={isTouch ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
+      </motion.span>
+
+      {/* Subtle macOS active indicator dot beneath active route */}
+      {active && !isTouch && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[var(--text)] opacity-75"
+        />
+      )}
+
       {!isTouch && (
-        <span className="font-mono-ui pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-solid)] px-2 py-0.5 text-[10px] text-[var(--text)] opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+        <span className="font-mono-ui pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--surface-solid)]/95 px-2.5 py-0.5 text-[10px] text-[var(--text)] opacity-0 shadow-md backdrop-blur-md transition-all duration-150 group-hover:-top-10 group-hover:opacity-100">
           {item.label}
         </span>
       )}
@@ -85,6 +102,8 @@ const MagneticDockButton: React.FC<{
 
 const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigate }) => {
   const mouseX = useMotionValue(Infinity);
+  const navRef = useRef<HTMLElement | null>(null);
+  const sheenRef = useRef<HTMLDivElement | null>(null);
   const [isTouch, setIsTouch] = useState(false);
 
   useEffect(() => {
@@ -108,16 +127,42 @@ const FloatingDockInner: React.FC<FloatingDockProps> = ({ route, lang, onNavigat
     { id: 'about', match: ['about'], label: t.dock.about, icon: User },
   ];
 
+  const handleDockMove = (e: React.MouseEvent<HTMLElement>) => {
+    mouseX.set(e.pageX);
+    if (navRef.current && sheenRef.current) {
+      const rect = navRef.current.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      sheenRef.current.style.opacity = '1';
+      sheenRef.current.style.background = `radial-gradient(120px circle at ${px.toFixed(1)}% 50%, color-mix(in srgb, var(--text) 14%, transparent), transparent 72%)`;
+    }
+  };
+
+  const handleDockLeave = () => {
+    mouseX.set(Infinity);
+    if (sheenRef.current) {
+      sheenRef.current.style.opacity = '0';
+    }
+  };
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:fixed md:bottom-5">
       <nav
+        ref={navRef}
         aria-label="Primary navigation"
-        onMouseMove={isTouch ? undefined : (e) => mouseX.set(e.pageX)}
-        onMouseLeave={isTouch ? undefined : () => mouseX.set(Infinity)}
-        className={`kui-glass pointer-events-auto flex items-center rounded-full ${
-          isTouch ? 'h-[52px] gap-1.5 px-2.5' : 'h-[50px] items-end gap-1.5 px-2.5 pb-1.5'
+        onMouseMove={isTouch ? undefined : handleDockMove}
+        onMouseLeave={isTouch ? undefined : handleDockLeave}
+        className={`kui-glass pointer-events-auto relative flex items-center rounded-full ${
+          isTouch ? 'h-[52px] gap-1.5 px-2.5' : 'h-[54px] items-end gap-2 px-3 pb-2'
         }`}
       >
+        {/* Dynamic cursor-tracking liquid sheen inside the dock pill */}
+        {!isTouch && (
+          <div
+            ref={sheenRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full opacity-0 transition-opacity duration-200"
+          />
+        )}
         {localizedItems.map((item) => (
           <MagneticDockButton
             key={item.id}

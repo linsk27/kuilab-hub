@@ -75,6 +75,8 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
   const strapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cardWrapRef = useRef<HTMLDivElement | null>(null);
   const glareRef = useRef<HTMLDivElement | null>(null);
+  const holoFrontRef = useRef<HTMLDivElement | null>(null);
+  const holoBackRef = useRef<HTMLDivElement | null>(null);
 
   const [flipped, setFlipped] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -163,11 +165,17 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
 
     let rafId = 0;
     let disposed = false;
+    let lastNow = performance.now();
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
     const step = (now: number) => {
       if (disposed) return;
       rafId = window.requestAnimationFrame(step);
       if (document.hidden) return;
+
+      const dt = Math.min((now - lastNow) / 1000, 0.033);
+      lastNow = now;
+      const stepScale = clamp(dt * 60, 0.35, 1.35);
 
       const t = now * 0.001;
       const isLight = document.documentElement.getAttribute('data-theme') === 'light';
@@ -184,15 +192,16 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
         return;
       }
 
-      // 1. Verlet physics with subtle studio breeze
-      const breeze = Math.sin(t * 1.25) * 0.038;
+      // 1. Critically-damped, velocity-clamped Verlet physics (immune to 120Hz/144Hz jitter & drag explosions)
+      const breeze = Math.sin(t * 1.1) * 0.022 * stepScale;
+      const damp = Math.pow(0.952, stepScale);
       for (let i = 1; i <= SEGMENTS; i++) {
         const n = nodes[i];
-        const vx = (n.x - n.px) * 0.974;
-        const vy = (n.y - n.py) * 0.974;
+        const vx = clamp((n.x - n.px) * damp, -16, 16);
+        const vy = clamp((n.y - n.py) * damp, -16, 16);
         n.px = n.x;
         n.py = n.y;
-        const gravity = i === SEGMENTS ? 1.05 : 0.44;
+        const gravity = (i === SEGMENTS ? 0.92 : 0.42) * stepScale * stepScale;
         n.x += vx + breeze;
         n.y += vy + gravity;
       }
@@ -201,22 +210,39 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
       nodes[0].y = ay;
       const tip = nodes[SEGMENTS];
 
+      // Softly tether dragged target within physical rope reach so tension never spikes/twitches
+      let clampedTargetX = tip.x;
+      let clampedTargetY = tip.y;
       if (dragRef.current.active) {
-        const targetX = Math.max(40, Math.min(vw - 40, dragRef.current.x - dragRef.current.offX));
-        const targetY = Math.max(24, Math.min(vh - 80, dragRef.current.y - dragRef.current.offY));
-        tip.px = tip.x + (tip.x - targetX) * 0.34;
-        tip.py = tip.y + (tip.y - targetY) * 0.34;
-        tip.x = targetX;
-        tip.y = targetY;
+        let tx = clamp(dragRef.current.x - dragRef.current.offX, 56, vw - 56);
+        let ty = clamp(dragRef.current.y - dragRef.current.offY, 36, vh - 96);
+        const maxReach = SEGMENTS * segLen * 1.12;
+        const rx = tx - ax;
+        const ry = ty - ay;
+        const rDist = Math.hypot(rx, ry);
+        if (rDist > maxReach) {
+          tx = ax + (rx / rDist) * maxReach;
+          ty = ay + (ry / rDist) * maxReach;
+        }
+        clampedTargetX = tx;
+        clampedTargetY = ty;
+
+        const prevX = tip.x;
+        const prevY = tip.y;
+        tip.x += (tx - tip.x) * 0.36;
+        tip.y += (ty - tip.y) * 0.36;
+        // Gentle weighted release momentum (never inverted or amplified)
+        tip.px = tip.x - clamp(tip.x - prevX, -12, 12) * 0.55;
+        tip.py = tip.y - clamp(tip.y - prevY, -12, 12) * 0.55;
       }
 
-      // 2. Constraint relaxation for taut woven strap
-      for (let iter = 0; iter < 10; iter++) {
+      // 2. Constraint relaxation for taut, jitter-free woven strap
+      for (let iter = 0; iter < 12; iter++) {
         nodes[0].x = ax;
         nodes[0].y = ay;
         if (dragRef.current.active) {
-          tip.x = Math.max(40, Math.min(vw - 40, dragRef.current.x - dragRef.current.offX));
-          tip.y = Math.max(24, Math.min(vh - 80, dragRef.current.y - dragRef.current.offY));
+          tip.x += (clampedTargetX - tip.x) * 0.25;
+          tip.y += (clampedTargetY - tip.y) * 0.25;
         }
         for (let i = 0; i < SEGMENTS; i++) {
           const a = nodes[i];
@@ -300,19 +326,19 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
 
       ctx.restore();
 
-      // 4. 3D swing angles driven by rope angle + velocity
+      // 4. Smooth heavy-pass 3D swing angles (damped & clamped so card never twitches)
       const prev = nodes[SEGMENTS - 1];
       const ropeAngleDeg = (Math.atan2(tip.x - prev.x, tip.y - prev.y) * 180) / Math.PI;
-      const vx = tip.x - tip.px;
-      const vy = tip.y - tip.py;
+      const vx = clamp(tip.x - tip.px, -12, 12);
+      const vy = clamp(tip.y - tip.py, -12, 12);
 
-      const targetRotZ = Math.max(-32, Math.min(32, -ropeAngleDeg * 0.88 - vx * 0.65));
-      const targetRotY = Math.max(-28, Math.min(28, vx * 2.5));
-      const targetRotX = Math.max(-20, Math.min(20, -vy * 1.6));
+      const targetRotZ = clamp(-ropeAngleDeg * 0.72 - vx * 0.42, -24, 24);
+      const targetRotY = clamp(vx * 1.45, -22, 22);
+      const targetRotX = clamp(-vy * 0.95, -16, 16);
 
-      smoothRotZ += (targetRotZ - smoothRotZ) * 0.22;
-      smoothRotY += (targetRotY - smoothRotY) * 0.16;
-      smoothRotX += (targetRotX - smoothRotX) * 0.16;
+      smoothRotZ += (targetRotZ - smoothRotZ) * 0.14;
+      smoothRotY += (targetRotY - smoothRotY) * 0.12;
+      smoothRotX += (targetRotX - smoothRotX) * 0.12;
 
       const targetFlip = flippedRef.current ? 180 : 0;
       flipAngle += (targetFlip - flipAngle) * 0.14;
@@ -325,7 +351,21 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
       if (glareRef.current) {
         const gx = 50 + smoothRotY * 1.8;
         const gy = 35 + smoothRotX * 1.8;
-        glareRef.current.style.background = `radial-gradient(260px circle at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255,244,218,0.24), transparent 65%)`;
+        glareRef.current.style.background = `radial-gradient(260px circle at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255,244,218,0.26), transparent 65%)`;
+      }
+
+      // Angle-reactive Holographic Rainbow Foil Coating (React Bits ProfileCard craft)
+      const tiltIntensity = Math.min(1, (Math.abs(smoothRotY) + Math.abs(smoothRotX)) / 24);
+      const holoAngle = 115 + smoothRotY * 2.6 + smoothRotX * 1.4;
+      const holoShift = (smoothRotY * 3.2 + t * 18) % 360;
+      const holoBg = `linear-gradient(${holoAngle.toFixed(1)}deg, transparent 16%, hsla(${(195 + holoShift) % 360}, 92%, 72%, 0.22) 34%, hsla(${(285 + holoShift) % 360}, 90%, 76%, 0.26) 50%, hsla(${(42 + holoShift) % 360}, 95%, 72%, 0.24) 66%, transparent 84%)`;
+      if (holoFrontRef.current) {
+        holoFrontRef.current.style.backgroundImage = holoBg;
+        holoFrontRef.current.style.opacity = (0.28 + tiltIntensity * 0.62).toFixed(2);
+      }
+      if (holoBackRef.current) {
+        holoBackRef.current.style.backgroundImage = holoBg;
+        holoBackRef.current.style.opacity = (0.24 + tiltIntensity * 0.58).toFixed(2);
       }
     };
 
@@ -397,6 +437,11 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
               >
                 <div className="mx-auto h-1.5 w-11 rounded-full border border-[var(--border-strong)] bg-[var(--bg)]" />
                 <div ref={glareRef} aria-hidden="true" className="pointer-events-none absolute inset-0" />
+                <div
+                  ref={holoFrontRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 mix-blend-color-dodge transition-opacity duration-150"
+                />
 
                 <div className="relative flex items-center justify-between pt-2">
                   <span className="font-mono-ui text-[9.5px] tracking-[0.18em] text-[var(--text-3)]">
@@ -461,6 +506,11 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
                 className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--invert-bg)] p-4 text-[var(--invert-text)] shadow-[0_28px_60px_-16px_rgba(0,0,0,0.48)]"
               >
                 <div className="mx-auto h-1.5 w-11 rounded-full bg-[var(--invert-text)]/25" />
+                <div
+                  ref={holoBackRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 mix-blend-color-dodge transition-opacity duration-150"
+                />
 
                 <div className="space-y-2 pt-2">
                   <div className="font-mono-ui text-[9px] tracking-[0.18em] opacity-65">

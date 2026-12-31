@@ -970,6 +970,7 @@ export default function App() {
               turns={turns}
               articles={articles}
               lang={lang}
+              theme={theme}
               speakingTurnId={speakingTurnId}
               onAsk={ask}
               onReset={() => {

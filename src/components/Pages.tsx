@@ -65,6 +65,9 @@ const VisitorSignatureWall = lazy(() =>
 const ProjectCardStack = lazy(() =>
   import('./ui/ProjectCardStack').then((m) => ({ default: m.ProjectCardStack }))
 );
+const WorkDomeGallery3D = lazy(() =>
+  import('./lab/WorkDomeGallery3D').then((m) => ({ default: m.WorkDomeGallery3D }))
+);
 
 const WidgetFallback: React.FC<{ minHeight?: string; lang?: LangCode }> = ({
   minHeight = 'min-h-[260px]',
@@ -303,7 +306,7 @@ const ArticleCover: React.FC<{
   );
 };
 
-type WritingLayout = 'editorial' | 'grid' | 'list';
+type WritingLayout = 'editorial' | 'grid' | 'list' | 'dome';
 
 export const WorkPage: React.FC<{
   initialTab?: 'writing' | 'github';
@@ -319,7 +322,9 @@ export const WorkPage: React.FC<{
   const [writingLayout, setWritingLayout] = useState<WritingLayout>(() => {
     if (typeof window === 'undefined') return 'editorial';
     const saved = window.localStorage.getItem('kui-writing-layout');
-    return saved === 'grid' || saved === 'list' || saved === 'editorial' ? saved : 'editorial';
+    return saved === 'grid' || saved === 'list' || saved === 'editorial' || saved === 'dome'
+      ? saved
+      : 'editorial';
   });
   const [morphedProject, setMorphedProject] = useState<ProjectItem | null>(null);
   const [articleCat, setArticleCat] = useState<string>(ALL_CAT);
@@ -652,14 +657,34 @@ export const WorkPage: React.FC<{
                 { id: 'editorial' as WritingLayout, label: t.workTabs.editorial, icon: Rows2 },
                 { id: 'grid' as WritingLayout, label: t.workTabs.grid, icon: LayoutGrid },
                 { id: 'list' as WritingLayout, label: t.workTabs.list, icon: LayoutList },
+                { id: 'dome' as WritingLayout, label: lang === 'zh' ? '3D 穹顶' : '3D Dome', icon: Globe },
               ]}
               activeId={writingLayout}
               onChange={handleChangeWritingLayout}
             />
           </div>
 
-          {/* Animated 3-Layout Writing Stage */}
+          {/* Animated 4-Layout Writing Stage */}
           <AnimatePresence mode="wait">
+            {/* Layout 0: Interactive 3D Spherical Dome Gallery */}
+            {writingLayout === 'dome' && (
+              <motion.div
+                key={`writing-dome-${articleCat}`}
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                transition={{ duration: 0.24 }}
+              >
+                <Suspense fallback={<WidgetFallback minHeight="min-h-[430px]" />}>
+                  <WorkDomeGallery3D
+                    articles={visibleArticles}
+                    lang={lang}
+                    onSelectArticle={openArticle}
+                  />
+                </Suspense>
+              </motion.div>
+            )}
+
             {/* Layout 1: Alternating Left-Image / Right-Image Editorial Magazine Rows (Strictly Uniform Desktop Height) */}
             {writingLayout === 'editorial' && (
               <motion.div

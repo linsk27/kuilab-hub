@@ -80,7 +80,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     gestureStart: 0,
     lastTypingPulse: 0,
     typingBob: 0,
-    twirlRemaining: 0,
     burstReq: 0,
     burstOriginY: 1.35,
   });
@@ -98,10 +97,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       stateRef.current.gestureStart = performance.now();
       stateRef.current.burstReq += 1;
       stateRef.current.burstOriginY =
-        action === 'headpat' ? 1.56 : action === 'tickle' ? 0.55 : 1.18;
-      if (action === 'twirl') {
-        stateRef.current.twirlRemaining = Math.PI * 2;
-      }
+        action === 'headpat' ? 1.56 : action === 'tickle' ? 0.55 : 1.24;
     }
   }, [action, actionTick]);
 
@@ -245,10 +241,11 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     const starfield = new THREE.Points(pGeo, pMat);
     pivot.add(starfield);
 
-    // Fragment-only Fresnel anime rim uniform shared across skinned mesh materials
+    // Fragment-only Japanese Anime Cel-Soft + Fresnel Rim uniform shared across skinned mesh materials
     const rimUniforms = {
       uRimColor: { value: new THREE.Color(0xffdfb0) },
       uRimStrength: { value: 0.22 },
+      uIsDark: { value: stateRef.current.theme === 'dark' ? 1.0 : 0.0 },
     };
 
     let disposed = false;
@@ -270,9 +267,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       head: THREE.Object3D | null;
       leftLeg: THREE.Object3D | null;
       rightLeg: THREE.Object3D | null;
-      rightArm: THREE.Object3D | null;
-      rightForeArm: THREE.Object3D | null;
-      rightHand: THREE.Object3D | null;
     } = {
       spine: null,
       spine1: null,
@@ -280,9 +274,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       head: null,
       leftLeg: null,
       rightLeg: null,
-      rightArm: null,
-      rightForeArm: null,
-      rightHand: null,
     };
 
     const tmpQuat = new THREE.Quaternion();
@@ -314,25 +305,36 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
                   if (std.roughness !== undefined) {
                     std.roughness = Math.max(0.45, Math.min(0.88, std.roughness));
                   }
-                  // Pure fragment-only anime Fresnel rim highlight (100% skinning-safe!)
+                  // Pure fragment-only Japanese Anime Cel-Lift + Fresnel Rim + Ink Edge (100% skinning-safe!)
                   std.onBeforeCompile = (shader) => {
                     shader.uniforms.uRimColor = rimUniforms.uRimColor;
                     shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+                    shader.uniforms.uIsDark = rimUniforms.uIsDark;
                     shader.fragmentShader = shader.fragmentShader
                       .replace(
                         '#include <common>',
                         `#include <common>
                         uniform vec3 uRimColor;
-                        uniform float uRimStrength;`
+                        uniform float uRimStrength;
+                        uniform float uIsDark;`
                       )
                       .replace(
                         '#include <dithering_fragment>',
-                        `float kuiRim = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), 3.1);
+                        `float kuiNdotV = max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
+                        float kuiRim = pow(1.0 - kuiNdotV, 3.0);
+                        // Subtle stylized anime cel-ramp softening (warms shadows, keeps highlights crisp)
+                        float kuiLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+                        float kuiCelBoost = smoothstep(0.08, 0.42, kuiLum) * 0.065;
+                        gl_FragColor.rgb += gl_FragColor.rgb * kuiCelBoost;
+                        // Crisp thin anime ink contour at extreme grazing angles in Light mode
+                        float kuiInk = smoothstep(0.22, 0.06, kuiNdotV) * (1.0 - uIsDark) * 0.24;
+                        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.14, 0.15, 0.20), kuiInk);
+                        // Silky golden/champagne studio rim highlight
                         gl_FragColor.rgb += uRimColor * kuiRim * uRimStrength;
                         #include <dithering_fragment>`
                       );
                   };
-                  std.customProgramCacheKey = () => 'xiaokui-anime-rim-v1';
+                  std.customProgramCacheKey = () => 'xiaokui-anime-cel-rim-v2';
                   std.needsUpdate = true;
                 }
               }
@@ -344,9 +346,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
               else if (obj.name === 'mixamorigHead') bones.head = obj;
               else if (obj.name === 'mixamorigLeftLeg') bones.leftLeg = obj;
               else if (obj.name === 'mixamorigRightLeg') bones.rightLeg = obj;
-              else if (obj.name === 'mixamorigRightArm') bones.rightArm = obj;
-              else if (obj.name === 'mixamorigRightForeArm') bones.rightForeArm = obj;
-              else if (obj.name === 'mixamorigRightHand') bones.rightHand = obj;
             }
           });
 
@@ -573,6 +572,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
               : new THREE.Color(0xfff8ee),
         Math.min(1, dt * 3)
       );
+      rimUniforms.uIsDark.value += ((isDark ? 1 : 0) - rimUniforms.uIsDark.value) * Math.min(1, dt * 6);
       rimUniforms.uRimStrength.value +=
         ((isDark ? 0.42 : isLateNight ? 0.24 : 0.16) - rimUniforms.uRimStrength.value) *
         Math.min(1, dt * 5);
@@ -609,9 +609,10 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       const targetSitBlend = curPose === 'sit' ? 1 : 0;
       sitBlend += (targetSitBlend - sitBlend) * Math.min(1, dt * 4.5);
 
-      const waveActive = curPose === 'sit' && curAction === 'wave' && gestureElapsed < 2.6;
+      const waveActive = curPose === 'sit' && curAction === 'wave' && gestureElapsed < 2.2;
       const headpatActive = curPose === 'sit' && curAction === 'headpat' && gestureElapsed < 2.4;
       const tickleActive = curPose === 'sit' && curAction === 'tickle' && gestureElapsed < 1.8;
+      const celebrateActive = curPose === 'sit' && curAction === 'twirl' && gestureElapsed < 2.0;
 
       waveBlend += ((waveActive ? 1 : 0) - waveBlend) * Math.min(1, dt * 6.5);
       const headpatEnv = headpatActive
@@ -620,53 +621,69 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       const tickleEnv = tickleActive
         ? Math.sin(Math.min(1, gestureElapsed / 1.8) * Math.PI)
         : 0;
+      const celebrateEnv = celebrateActive
+        ? Math.sin(Math.min(1, gestureElapsed / 2.0) * Math.PI)
+        : 0;
 
-      // Counteract Mixamo Sitting.fbx's built-in ~31° slouch + layer real skeletal gestures
+      // Counteract Mixamo Sitting.fbx's built-in ~31° slouch + organic anatomical multi-bone gestures
+      // (Zero forced shoulder/arm wrenching; zero robotic microwave turntable spinning!)
       if (sitBlend > 0.005) {
         const attLean = isAtt ? 0.045 : 0;
         const typeNod = stateRef.current.typingBob * 0.05;
         const breathe = Math.sin(t * 2.1) * 0.012;
+        // Polite gentle greeting bow on `wave` + joyful rhythmic sway on `celebrate` (double-click)
+        const greetBow = Math.sin(Math.min(1, gestureElapsed / 1.4) * Math.PI) * 0.14 * waveBlend;
+        const happySway = Math.sin(gestureElapsed * 6.4) * 0.09 * celebrateEnv;
 
         if (bones.spine) {
           tmpEuler.set(
-            (-0.14 + attLean + breathe - tickleEnv * 0.07) * sitBlend,
-            0,
-            Math.sin(t * 6.0) * 0.03 * headpatEnv * sitBlend
+            (-0.21 + attLean + breathe + greetBow * 0.6 - tickleEnv * 0.07) * sitBlend,
+            happySway * 1.15 * sitBlend,
+            (Math.sin(t * 6.0) * 0.03 * headpatEnv + happySway * 0.55) * sitBlend
           );
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine.quaternion.multiply(tmpQuat);
         }
         if (bones.spine1) {
           tmpEuler.set(
-            (-0.10 + attLean * 0.6 + breathe * 0.8 + headpatEnv * 0.04) * sitBlend,
-            0,
+            (-0.14 + attLean * 0.6 + breathe * 0.8 + headpatEnv * 0.04 + greetBow * 0.5) * sitBlend,
+            happySway * 0.8 * sitBlend,
             0
           );
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine1.quaternion.multiply(tmpQuat);
         }
         if (bones.neck) {
-          tmpEuler.set((0.08 + typeNod * 0.5) * sitBlend, 0, 0);
+          tmpEuler.set((0.03 + typeNod * 0.5 + greetBow * 0.35) * sitBlend, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.neck.quaternion.multiply(tmpQuat);
         }
         if (bones.head) {
           const patNod = Math.sin(gestureElapsed * 8.5) * 0.09 * headpatEnv;
           const patTilt = Math.cos(gestureElapsed * 4.5) * 0.14 * headpatEnv;
-          const cuteTilt = (0.045 + Math.sin(t * 1.15) * 0.025) * sitBlend + patTilt;
+          const greetTilt = Math.sin(gestureElapsed * 3.8) * 0.11 * waveBlend;
+          const happyTilt = Math.sin(gestureElapsed * 6.4) * 0.15 * celebrateEnv;
+          const cuteTilt =
+            (0.045 + Math.sin(t * 1.15) * 0.025) * sitBlend + patTilt + greetTilt + happyTilt;
           tmpEuler.set(
-            (0.11 + typeNod + patNod - tickleEnv * 0.08) * sitBlend,
-            waveBlend * 0.12,
+            (0.04 + typeNod + patNod + greetBow * 0.45 - tickleEnv * 0.08) * sitBlend,
+            happySway * 1.2 * sitBlend,
             cuteTilt
           );
           tmpQuat.setFromEuler(tmpEuler);
           bones.head.quaternion.multiply(tmpQuat);
         }
 
-        // Playful alternating foot-swing (speeds up happily on headpat, tickle-kicks on foot poke, taps on typing!)
-        const swingFreq = headpatEnv > 0.1 ? 5.6 : tickleEnv > 0.1 ? 10.5 : 2.2;
+        // Playful alternating foot-swing (joyful bounce on double-click / headpat / tickle / typing!)
+        const swingFreq =
+          tickleEnv > 0.1 ? 10.5 : celebrateEnv > 0.1 ? 7.2 : headpatEnv > 0.1 ? 5.6 : 2.2;
         const swingAmp =
-          0.075 + headpatEnv * 0.14 + tickleEnv * 0.24 + stateRef.current.typingBob * 0.09;
+          0.075 +
+          headpatEnv * 0.14 +
+          celebrateEnv * 0.18 +
+          tickleEnv * 0.24 +
+          waveBlend * 0.08 +
+          stateRef.current.typingBob * 0.09;
         const swing = Math.sin(t * swingFreq) * swingAmp * sitBlend;
         if (bones.leftLeg) {
           tmpEuler.set(swing, 0, 0);
@@ -677,26 +694,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
           tmpEuler.set(-swing * 0.88, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.rightLeg.quaternion.multiply(tmpQuat);
-        }
-
-        // Procedural real-skeletal Right-Arm Cheerful Wave from seated pose!
-        if (waveBlend > 0.01) {
-          const waveOsc = Math.sin(gestureElapsed * 10.5) * 0.26 * waveBlend;
-          if (bones.rightArm) {
-            tmpEuler.set(-0.78 * waveBlend, -0.18 * waveBlend, -0.52 * waveBlend);
-            tmpQuat.setFromEuler(tmpEuler);
-            bones.rightArm.quaternion.multiply(tmpQuat);
-          }
-          if (bones.rightForeArm) {
-            tmpEuler.set(-0.18 * waveBlend, 0.15 * waveBlend, -0.95 * waveBlend + waveOsc);
-            tmpQuat.setFromEuler(tmpEuler);
-            bones.rightForeArm.quaternion.multiply(tmpQuat);
-          }
-          if (bones.rightHand) {
-            tmpEuler.set(0.32 * waveBlend, 0, waveOsc * 0.55);
-            tmpQuat.setFromEuler(tmpEuler);
-            bones.rightHand.quaternion.multiply(tmpQuat);
-          }
         }
       }
 
@@ -712,35 +709,33 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         bones.head.quaternion.multiply(tmpQuat);
       }
 
-      // 360° Inertial Spin & Elastic Return
-      if (stateRef.current.twirlRemaining > 0.01) {
-        const step = Math.min(stateRef.current.twirlRemaining, dt * 8.6);
-        userYaw += step;
-        stateRef.current.twirlRemaining -= step;
-      }
-
+      // Inertial Drag Spin & Elastic Return
       if (!dragActive) {
         userYaw += velYaw;
         userPitch = Math.max(-0.36, Math.min(0.42, userPitch + velPitch));
         velYaw *= Math.pow(0.92, dt * 60);
         velPitch *= Math.pow(0.9, dt * 60);
 
-        if (now - lastInteractTime > 3800 && stateRef.current.twirlRemaining <= 0.01) {
+        if (now - lastInteractTime > 3800) {
           userPitch *= Math.pow(0.94, dt * 60);
           const wrapped = Math.atan2(Math.sin(userYaw), Math.cos(userYaw));
           userYaw = wrapped * Math.pow(0.96, dt * 60);
         }
       }
 
-      const targetYOffset = -0.02 + tickleEnv * 0.035;
-      currentYOffset += (targetYOffset - currentYOffset) * Math.min(1, dt * 6.0);
+      const bounceHop = celebrateActive
+        ? Math.abs(Math.sin(gestureElapsed * Math.PI * 2)) * 0.085 * celebrateEnv
+        : 0;
+      const targetYOffset = -0.02 + tickleEnv * 0.035 + bounceHop;
+      currentYOffset += (targetYOffset - currentYOffset) * Math.min(1, dt * 8.0);
       if (loadedRoot) {
         loadedRoot.position.y = currentYOffset;
       }
 
-      const idleYaw = -0.14 * sitBlend;
+      const idleYaw = -0.14 * sitBlend + Math.sin(gestureElapsed * 6.4) * 0.22 * celebrateEnv;
+      const baseReclineX = -0.065 * sitBlend;
       pivot.rotation.y = userYaw + idleYaw + (dragActive ? 0 : smoothLook.x * 0.12);
-      pivot.rotation.x = userPitch;
+      pivot.rotation.x = userPitch + baseReclineX;
 
       // Update 3D Starlight Motes (ambient gentle orbit + burst physics on interactions!)
       if (stateRef.current.burstReq !== lastHandledBurst) {

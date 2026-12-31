@@ -1,15 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowUp, ArrowUpRight, Square, Volume2 } from 'lucide-react';
+import { LAB_FEATURES } from '../config/labFeatures';
 import { TRANSLATIONS } from '../i18n/translations';
-import type { ArticleItem, ChatTurn, LangCode, PageRoute, VoiceMood } from '../types/kui';
+import type { ArticleItem, ChatTurn, LangCode, PageRoute, ThemeMode, VoiceMood } from '../types/kui';
+import { sfx } from '../utils/sfx';
 import { GenerativeBlocks } from './GenerativeBlocks';
 import { AgentPipelineCard } from './ui/AgentPipelineCard';
+import type { Xiaokui3DAction, XiaokuiHitZone } from './ui/Xiaokui3DModel';
+
+const Xiaokui3DModel = lazy(() =>
+  import('./ui/Xiaokui3DModel').then((m) => ({ default: m.Xiaokui3DModel }))
+);
 
 interface ChatWorkspaceProps {
   turns: ChatTurn[];
   articles: ArticleItem[];
   lang: LangCode;
+  theme: ThemeMode;
   speakingTurnId: string | null;
   onAsk: (prompt: string) => void;
   onReset: () => void;
@@ -227,6 +235,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   turns,
   articles,
   lang,
+  theme,
   speakingTurnId,
   onAsk,
   onReset,
@@ -238,7 +247,39 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 }) => {
   const t = TRANSLATIONS[lang];
   const [followUp, setFollowUp] = useState('');
+  const [chatAction, setChatAction] = useState<Xiaokui3DAction>('idle');
+  const [chatActionTick, setChatActionTick] = useState(0);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const prevStreamingRef = useRef(false);
+
+  const isAnyStreaming = turns.some((tr) => tr.isStreaming);
+  const latestTokensCount = turns[turns.length - 1]?.tokens.length ?? 0;
+
+  // Celebrate with a cheerful skeletal wave the instant Xiaokui finishes replying!
+  useEffect(() => {
+    if (prevStreamingRef.current && !isAnyStreaming && latestTokensCount > 0) {
+      setChatAction('wave');
+      setChatActionTick((n) => n + 1);
+    }
+    prevStreamingRef.current = isAnyStreaming;
+  }, [isAnyStreaming, latestTokensCount]);
+
+  const handleChatMascotInteract = (zone: XiaokuiHitZone, kind: 'click' | 'dblclick' | 'rub') => {
+    if (kind === 'dblclick') {
+      sfx.foleyTwirl();
+      setChatAction('twirl');
+    } else if (zone === 'head' || kind === 'rub') {
+      sfx.foleyHeadpat();
+      setChatAction('headpat');
+    } else if (zone === 'feet') {
+      sfx.foleyTickle();
+      setChatAction('tickle');
+    } else {
+      sfx.foleyWave();
+      setChatAction('wave');
+    }
+    setChatActionTick((n) => n + 1);
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -380,27 +421,52 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         <div ref={bottomRef} />
       </div>
 
-      {/* Bottom Sticky Follow-Up Bar (centered max-w-2xl on desktop so side widgets never overlap, clears mobile Dock) */}
+      {/* Bottom Sticky Follow-Up Bar with Perched State-Synced 3D Xiaokui Companion */}
       <div className="shrink-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-1.5 sm:pb-5 sm:pt-2">
-        <form
-          onSubmit={submit}
-          className="kui-panel mx-auto flex w-full max-w-2xl items-center gap-1.5 rounded-2xl p-1.5 focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2"
-        >
-          <input
-            type="text"
-            value={followUp}
-            onChange={(e) => setFollowUp(e.target.value)}
-            placeholder={t.chat.placeholder}
-            className="w-full bg-transparent px-3 py-1.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:py-2 sm:text-sm"
-          />
-          <button
-            type="submit"
-            disabled={!followUp.trim()}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--invert-bg)] text-[var(--invert-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+        <div className="relative mx-auto w-full max-w-2xl">
+          {LAB_FEATURES.XIAOKUI_MASCOT && (
+            <div
+              className="pointer-events-none absolute bottom-[calc(100%-58px)] right-12 z-20 hidden sm:block"
+              data-cursor={isAnyStreaming ? 'AI · THINKING' : '3D · 互动'}
+            >
+              <div className="pointer-events-auto">
+                <Suspense fallback={<div className="h-[144px] w-[110px]" aria-hidden="true" />}>
+                  <Xiaokui3DModel
+                    pose="sit"
+                    action={chatAction}
+                    actionTick={chatActionTick}
+                    typingPulse={followUp.length + Math.floor(latestTokensCount / 6)}
+                    theme={theme}
+                    width={110}
+                    height={144}
+                    attentive={isAnyStreaming || followUp.trim().length > 0}
+                    onZoneInteract={handleChatMascotInteract}
+                  />
+                </Suspense>
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={submit}
+            className="kui-panel flex w-full items-center gap-1.5 rounded-2xl p-1.5 focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2"
           >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-        </form>
+            <input
+              type="text"
+              value={followUp}
+              onChange={(e) => setFollowUp(e.target.value)}
+              placeholder={t.chat.placeholder}
+              className="w-full bg-transparent px-3 py-1.5 text-[16px] text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none sm:py-2 sm:text-sm"
+            />
+            <button
+              type="submit"
+              disabled={!followUp.trim()}
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--invert-bg)] text-[var(--invert-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
       </div>
     </motion.div>
   );

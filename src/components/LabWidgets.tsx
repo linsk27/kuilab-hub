@@ -1,11 +1,12 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Box, Disc3, Grid2x2, Pause, Play } from 'lucide-react';
+import { ArrowUpRight, Disc3, Gem, Grid2x2, Mountain, Pause, Play } from 'lucide-react';
 import { LAB_FEATURES } from '../config/labFeatures';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode } from '../types/kui';
 import { sfx } from '../utils/sfx';
 import { SlidingNumber } from './ui/SlidingNumber';
+import type { SkylineVisualMode } from './lab/GithubSkyline3D';
 
 const GithubSkyline3D = lazy(() =>
   import('./lab/GithubSkyline3D').then((m) => ({ default: m.GithubSkyline3D }))
@@ -45,8 +46,8 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
 }) => {
   const t = TRANSLATIONS[lang].workTabs;
   const [data, setData] = useState<GithubTelemetryData | null>(null);
-  const [chartMode, setChartMode] = useState<'3d' | '2d'>(
-    LAB_FEATURES.GITHUB_SKYLINE_3D ? '3d' : '2d'
+  const [chartMode, setChartMode] = useState<SkylineVisualMode | '2d'>(
+    LAB_FEATURES.GITHUB_SKYLINE_3D ? 'topo' : '2d'
   );
 
   useEffect(() => {
@@ -82,39 +83,33 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {LAB_FEATURES.GITHUB_SKYLINE_3D && (
             <div className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg)]/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.tick(740, 0.02);
-                  setChartMode('3d');
-                }}
-                className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] transition ${
-                  chartMode === '3d'
-                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Box className="h-2.5 w-2.5" />
-                3D
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.tick(680, 0.02);
-                  setChartMode('2d');
-                }}
-                className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] transition ${
-                  chartMode === '2d'
-                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Grid2x2 className="h-2.5 w-2.5" />
-                2D
-              </button>
+              {(
+                [
+                  { id: 'topo', label: lang === 'zh' ? '山脉' : 'Topo', Icon: Mountain },
+                  { id: 'prism', label: lang === 'zh' ? '光波' : 'Prism', Icon: Gem },
+                  { id: '2d', label: '2D', Icon: Grid2x2 },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    sfx.tick(id === '2d' ? 660 : 750, 0.02);
+                    setChartMode(id);
+                  }}
+                  className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10px] transition ${
+                    chartMode === id
+                      ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                      : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Icon className="h-2.5 w-2.5" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
           )}
 
@@ -130,16 +125,21 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
         </div>
       </div>
 
-      {/* 3D Architectural Skyline OR 2D Monochrome 52-week Activity Heatmap */}
-      {chartMode === '3d' && LAB_FEATURES.GITHUB_SKYLINE_3D ? (
+      {/* 3 Switchable 3D Art Modes (Topo Terrain / Floating Diorama Island / Hex-Glass Prism) OR 2D Grid */}
+      {chartMode !== '2d' && LAB_FEATURES.GITHUB_SKYLINE_3D ? (
         <Suspense
           fallback={
-            <div className="flex h-[212px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 sm:h-[236px]">
-              <span className="font-mono-ui ai-shimmer text-xs">LOADING 3D SKYLINE…</span>
+            <div className="flex h-[246px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 sm:h-[272px]">
+              <span className="font-mono-ui ai-shimmer text-xs">LOADING 3D STAGE…</span>
             </div>
           }
         >
-          <GithubSkyline3D weeks={data.weeks} username={data.username} lang={lang} />
+          <GithubSkyline3D
+            weeks={data.weeks}
+            username={data.username}
+            mode={chartMode}
+            lang={lang}
+          />
         </Suspense>
       ) : (
         <div className="overflow-x-auto pb-1">
