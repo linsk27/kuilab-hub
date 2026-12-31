@@ -1,9 +1,10 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowUp, ArrowUpRight, Square, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowUpRight, Check, Copy, Square, Volume2 } from 'lucide-react';
 import { LAB_FEATURES } from '../config/labFeatures';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, ChatTurn, LangCode, PageRoute, ThemeMode, VoiceMood } from '../types/kui';
+import { hapticTick } from '../utils/haptics';
 import { sfx } from '../utils/sfx';
 import { GenerativeBlocks } from './GenerativeBlocks';
 import { AgentPipelineCard } from './ui/AgentPipelineCard';
@@ -75,10 +76,54 @@ function renderInline(text: string): React.ReactNode {
   });
 }
 
-const StreamingTokens: React.FC<{ tokens: string[]; isStreaming: boolean }> = ({
-  tokens,
-  isStreaming,
+const COPY_LABELS: Record<LangCode, { copy: string; copied: string }> = {
+  zh: { copy: '复制', copied: '已复制' },
+  en: { copy: 'Copy', copied: 'Copied' },
+  ja: { copy: 'コピー', copied: '完了' },
+  fr: { copy: 'Copier', copied: 'Copié' },
+};
+
+const ChatCodeBlock: React.FC<{ langTag: string; code: string; uiLang: LangCode }> = ({
+  langTag,
+  code,
+  uiLang,
 }) => {
+  const [copied, setCopied] = useState(false);
+  const labels = COPY_LABELS[uiLang];
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    sfx.tick(780, 0.022);
+    hapticTick(8);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <div className="group/code overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+      <div className="font-mono-ui flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-solid)] px-3 py-1 text-[10px] tracking-wider text-[var(--text-3)]">
+        <span className="uppercase">{langTag || 'CODE'}</span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--text-2)] transition hover:text-[var(--text)] active:scale-95"
+        >
+          {copied ? <Check className="h-3 w-3 text-amber-400" /> : <Copy className="h-3 w-3" />}
+          <span>{copied ? labels.copied : labels.copy}</span>
+        </button>
+      </div>
+      <pre className="font-mono-ui overflow-x-auto p-3 text-[11.5px] leading-[1.6] text-[var(--text)] sm:text-xs">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+};
+
+const StreamingTokens: React.FC<{
+  tokens: string[];
+  isStreaming: boolean;
+  uiLang: LangCode;
+}> = ({ tokens, isStreaming, uiLang }) => {
   const full = tokens.join('');
   const rawLines = full.split(/\r?\n/);
 
@@ -111,21 +156,14 @@ const StreamingTokens: React.FC<{ tokens: string[]; isStreaming: boolean }> = ({
 
   const flushCode = (keyBase: number) => {
     if (!codeBuf) return;
-    const { lang, lines } = codeBuf;
+    const { lang: codeLang, lines } = codeBuf;
     blocks.push(
-      <div
+      <ChatCodeBlock
         key={`code-${keyBase}`}
-        className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]"
-      >
-        {lang && (
-          <div className="font-mono-ui border-b border-[var(--border)] bg-[var(--surface-solid)] px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-3)]">
-            {lang}
-          </div>
-        )}
-        <pre className="font-mono-ui overflow-x-auto p-3 text-[11.5px] leading-[1.6] text-[var(--text)] sm:text-xs">
-          <code>{lines.join('\n')}</code>
-        </pre>
-      </div>
+        langTag={codeLang}
+        code={lines.join('\n')}
+        uiLang={uiLang}
+      />
     );
     codeBuf = null;
   };
@@ -249,6 +287,18 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [followUp, setFollowUp] = useState('');
   const [chatAction, setChatAction] = useState<Xiaokui3DAction>('idle');
   const [chatActionTick, setChatActionTick] = useState(0);
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
+  const copyLabels = COPY_LABELS[lang];
+
+  const handleCopyTurn = (turnId: string, text: string) => {
+    navigator.clipboard?.writeText(text.trim()).catch(() => {});
+    sfx.tick(760, 0.022);
+    hapticTick(8);
+    setCopiedTurnId(turnId);
+    window.setTimeout(() => {
+      setCopiedTurnId((cur) => (cur === turnId ? null : cur));
+    }, 1600);
+  };
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prevStreamingRef = useRef(false);
 
@@ -343,33 +393,58 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
               {/* Subtle frosted bubble on mobile for crisp readability over LIFE canvas; open editorial prose on desktop */}
               {(turn.tokens.length > 0 || !(turn.stages || turn.toolName)) && (
-                <div className="rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)]/92 px-3.5 py-3 shadow-xs backdrop-blur-md sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
+                <div className="group/turn rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)]/92 px-3.5 py-3 shadow-xs backdrop-blur-md sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
                   {turn.tokens.length === 0 && turn.isStreaming ? (
                     <span className="ai-shimmer text-[13.5px] sm:text-sm">{t.chat.thinking}</span>
                   ) : (
-                    <StreamingTokens tokens={turn.tokens} isStreaming={turn.isStreaming} />
+                    <StreamingTokens
+                      tokens={turn.tokens}
+                      isStreaming={turn.isStreaming}
+                      uiLang={lang}
+                    />
                   )}
 
-                  {enableReadAloud && !turn.isStreaming && turn.tokens.length > 0 && (
-                    <div className="mt-2 flex items-center justify-end sm:justify-start">
-                      {speakingTurnId === turn.id ? (
-                        <button
-                          type="button"
-                          onClick={onStopSpeaking}
-                          className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--invert-text)] transition hover:opacity-90"
-                        >
-                          <Square className="h-2.5 w-2.5 fill-current" />
-                          <span>{t.voice.stopReading}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onSpeakTurn(turn.id, turn.tokens.join(''), turn.mood)}
-                          className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10.5px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-                        >
-                          <Volume2 className="h-3 w-3" />
-                          <span>{t.voice.readAloud}</span>
-                        </button>
+                  {!turn.isStreaming && turn.tokens.length > 0 && (
+                    <div className="mt-2 flex items-center justify-end gap-1.5 sm:justify-start">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTurn(turn.id, turn.tokens.join(''))}
+                        className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)] active:scale-95 ${
+                          copiedTurnId === turn.id
+                            ? 'opacity-100'
+                            : 'opacity-80 sm:opacity-0 sm:group-hover/turn:opacity-100'
+                        }`}
+                      >
+                        {copiedTurnId === turn.id ? (
+                          <Check className="h-2.5 w-2.5 text-amber-400" />
+                        ) : (
+                          <Copy className="h-2.5 w-2.5" />
+                        )}
+                        <span>
+                          {copiedTurnId === turn.id ? copyLabels.copied : copyLabels.copy}
+                        </span>
+                      </button>
+
+                      {enableReadAloud && (
+                        speakingTurnId === turn.id ? (
+                          <button
+                            type="button"
+                            onClick={onStopSpeaking}
+                            className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--invert-bg)] bg-[var(--invert-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--invert-text)] transition hover:opacity-90"
+                          >
+                            <Square className="h-2.5 w-2.5 fill-current" />
+                            <span>{t.voice.stopReading}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onSpeakTurn(turn.id, turn.tokens.join(''), turn.mood)}
+                            className="font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-solid)]/80 px-2.5 py-0.5 text-[10.5px] text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                          >
+                            <Volume2 className="h-3 w-3" />
+                            <span>{t.voice.readAloud}</span>
+                          </button>
+                        )
                       )}
                     </div>
                   )}
@@ -457,7 +532,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
           <form
             onSubmit={submit}
-            className="kui-panel flex w-full items-center gap-1.5 rounded-2xl p-1.5 focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2"
+            className={`kui-panel flex w-full items-center gap-1.5 rounded-2xl p-1.5 transition-shadow focus-within:border-[var(--border-strong)] sm:gap-2 sm:p-2 ${
+              isAnyStreaming ? 'kui-stream-pulse' : ''
+            }`}
           >
             <input
               type="text"

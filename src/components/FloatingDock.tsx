@@ -9,6 +9,7 @@ import {
 import { Briefcase, Gamepad2, Globe, Sparkles, User } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode, PageRoute } from '../types/kui';
+import { hapticTick } from '../utils/haptics';
 import { sfx } from '../utils/sfx';
 
 interface FloatingDockProps {
@@ -58,6 +59,7 @@ const MagneticDockButton: React.FC<{
       whileTap={{ scale: 0.9 }}
       onClick={() => {
         sfx.tick(680, 0.028);
+        hapticTick(8);
         onNavigate(item.id);
       }}
       title={item.label}

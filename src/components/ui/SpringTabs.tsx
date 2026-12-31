@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { hapticTick } from '../../utils/haptics';
 
 export interface SpringTabItem<T extends string> {
   id: T;
@@ -34,8 +35,11 @@ export function SpringTabs<T extends string>({
           <button
             key={item.id}
             type="button"
-            onClick={() => onChange(item.id)}
-            className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors ${
+            onClick={() => {
+              hapticTick(6);
+              onChange(item.id);
+            }}
+            className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-all active:scale-[0.97] ${
               size === 'md' ? 'px-3.5 py-1.5 text-sm font-semibold' : 'px-3 py-1 text-xs'
             } ${active ? 'text-[var(--invert-text)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}
           >

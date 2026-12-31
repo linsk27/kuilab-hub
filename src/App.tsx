@@ -235,6 +235,25 @@ export default function App() {
     document.documentElement.setAttribute('translate', 'no');
   }, [lang]);
 
+  // Dynamic browser tab title synced to active route, chat mode, and language
+  useEffect(() => {
+    const inActiveChat = route === 'home' && turns.length > 0;
+    if (inActiveChat) {
+      document.title =
+        lang === 'zh' || lang === 'ja' ? '小葵 · Chat — KUI LAB' : 'Kui-chan · Chat — KUI LAB';
+      return;
+    }
+    const routeTitles: Record<PageRoute, string> = {
+      home: 'KUI LAB — 404_@林达',
+      writing: `${t.dock.work} · Writing — KUI LAB`,
+      projects: `${t.dock.work} · GitHub — KUI LAB`,
+      sites: `${t.dock.sites} — KUI LAB`,
+      lab: `${t.dock.play} — KUI LAB`,
+      about: `${t.dock.about} — KUI LAB`,
+    };
+    document.title = routeTitles[route] || 'KUI LAB — 404_@林达';
+  }, [route, lang, turns.length, t.dock]);
+
   // Auto-detect visitor IP / VPN country on load and adapt default language
   useEffect(() => {
     let cancelled = false;

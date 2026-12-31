@@ -346,6 +346,17 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
   const displayCategory = loaded?.category || article.category;
   const displayDate = loaded?.date || article.date;
 
+  // Sync browser tab title to the active article while reading, restoring cleanly on exit
+  useEffect(() => {
+    const prev = document.title;
+    if (displayTitle) {
+      document.title = `${displayTitle} — KUI LAB`;
+    }
+    return () => {
+      document.title = prev;
+    };
+  }, [displayTitle]);
+
   const handleProseClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (target && target.tagName === 'IMG') {

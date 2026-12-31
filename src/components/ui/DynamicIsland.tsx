@@ -15,6 +15,7 @@ import {
 import { TRANSLATIONS } from '../../i18n/translations';
 import type { CoreState, LangCode, PageRoute, ThemeMode } from '../../types/kui';
 import { ambientSoundscape, type SoundscapePreset } from '../../utils/ambientSoundscape';
+import { hapticTick } from '../../utils/haptics';
 import { sfx } from '../../utils/sfx';
 import type { AmbientMode } from '../AmbientBackground';
 import { SlidingNumber } from './SlidingNumber';
@@ -211,6 +212,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       onEnableSfx?.();
     }
     sfx.tick(turningOn ? 760 : 520, 0.022);
+    hapticTick(8);
     ambientSoundscape.setPreset(turningOn ? preset : 'off');
     if (turningOn) {
       const item = scCopy.presets.find((p) => p.id === preset);
@@ -280,7 +282,10 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
         {/* Fixed-Height Top Pill Bar (never shifts vertically during expand/collapse) */}
         <button
           type="button"
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => {
+            hapticTick(6);
+            setExpanded((v) => !v);
+          }}
           className="font-mono-ui relative z-10 flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 px-2.5 text-[10.5px] text-[var(--island-text)] sm:gap-2 sm:px-3.5 sm:text-[11px]"
         >
             {/* Left Indicator + Status/Clock */}
