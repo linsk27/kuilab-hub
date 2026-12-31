@@ -13,6 +13,13 @@
 - Bilibili: https://space.bilibili.com/674582664
 - Contact: WeChat `linsk27` · Email `1809578063@qq.com`
 
+## Common Search Topics & Capabilities
+- 个人网站 / 程序员个人主页 / 3D 个人网站 / 交互式简历 / 在线简历 / 前端作品集 / AI 作品集
+- AI 应用开发 / AI Agent 开发 / RAG 知识库 / 大模型应用 / 3D AI 数字人助手
+- 前端面试题 / Java 面试题 / AI 面试官 / 技术面试刷题（面试边注）
+- 在线记账工具 / 个人记账网站（大肥鱼账本）
+- 技术博客 / 全栈开发 / React / Vue3 / TypeScript / Three.js / WebGL / 代码审查工具
+
 ## Live Websites (`*.kuilab.cn` Ecosystem)
 - [KUI LAB Main Hub](https://www.kuilab.cn/): AI-Native personal hub with a 6-clip 3D skeletal mascot (Xiaokui / Kui-chan), live RAG AI assistant, 3D GitHub Topographic Skyline, frameless 3D Dome article gallery, WebGL Fluid Shader Lab, and real-time focus soundscapes.
 - [GBlog](https://gblog.kuilab.cn/): Technical writing on AI Agent engineering, Agent Skills, local LLM operations, and full-stack architecture.
