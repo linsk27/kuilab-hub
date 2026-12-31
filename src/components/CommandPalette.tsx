@@ -63,7 +63,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const q = query.trim();
     if (!q) return;
     const lower = q.toLowerCase();
-    if (lower === 'pat' || lower === 'wave' || lower === 'twirl' || lower === 'tickle') {
+    if (
+      lower === 'pat' ||
+      lower === 'wave' ||
+      lower === 'twirl' ||
+      lower === 'tickle' ||
+      lower === 'run' ||
+      lower === 'jump' ||
+      lower === 'lay' ||
+      lower === 'excited' ||
+      lower === 'talk' ||
+      lower === 'sit'
+    ) {
       onNavigate('home');
       onClose();
       window.setTimeout(() => {

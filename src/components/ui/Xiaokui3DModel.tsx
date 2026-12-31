@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { ThemeMode } from '../../types/kui';
 
-export type Xiaokui3DPose = 'sit' | 'talk';
+export type Xiaokui3DPose = 'sit' | 'talk' | 'run' | 'jump' | 'lay' | 'excited';
 export type XiaokuiHitZone = 'head' | 'body' | 'feet';
 export type Xiaokui3DAction =
   | 'idle'
@@ -14,7 +14,11 @@ export type Xiaokui3DAction =
   | 'twirl'
   | 'talkCall'
   | 'talkGossip'
-  | 'sitBack';
+  | 'sitBack'
+  | 'excited'
+  | 'jump'
+  | 'run'
+  | 'lay';
 
 interface Xiaokui3DModelProps {
   pose?: Xiaokui3DPose;
@@ -25,12 +29,26 @@ interface Xiaokui3DModelProps {
   width: number;
   height: number;
   attentive?: boolean;
+  /** Horizontal sprint facing direction when `pose === 'run'`: -1 = facing left, +1 = facing right */
+  facingDir?: -1 | 0 | 1;
   onZoneInteract?: (zone: XiaokuiHitZone, kind: 'click' | 'dblclick' | 'rub') => void;
   onHoverZone?: (zone: XiaokuiHitZone | null) => void;
   className?: string;
 }
 
-const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=5';
+const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=6';
+
+const POSE_FRAMING: Record<
+  Xiaokui3DPose,
+  { y: number; scale: number; yaw: number; pitch: number }
+> = {
+  sit: { y: -0.02, scale: 1.06, yaw: -0.14, pitch: -0.065 },
+  talk: { y: 0.0, scale: 1.02, yaw: 0.0, pitch: 0.0 },
+  excited: { y: -0.02, scale: 0.96, yaw: 0.0, pitch: 0.0 },
+  jump: { y: -0.05, scale: 0.91, yaw: 0.0, pitch: 0.0 },
+  run: { y: -0.01, scale: 0.97, yaw: 0.32, pitch: 0.0 },
+  lay: { y: 0.44, scale: 0.86, yaw: 1.28, pitch: 0.14 },
+};
 
 interface ParticleSlot {
   angle: number;
@@ -61,6 +79,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
   width,
   height,
   attentive = false,
+  facingDir = 0,
   onZoneInteract,
   onHoverZone,
   className = '',
@@ -75,6 +94,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     typingPulse,
     theme,
     attentive,
+    facingDir,
     onZoneInteract,
     onHoverZone,
     gestureStart: 0,
@@ -87,6 +107,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
   stateRef.current.pose = pose;
   stateRef.current.theme = theme;
   stateRef.current.attentive = attentive;
+  stateRef.current.facingDir = facingDir;
   stateRef.current.onZoneInteract = onZoneInteract;
   stateRef.current.onHoverZone = onHoverZone;
 
@@ -255,12 +276,14 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     let disposed = false;
     let mixer: THREE.AnimationMixer | null = null;
-    let sitAction: THREE.AnimationAction | null = null;
-    let talkAction: THREE.AnimationAction | null = null;
+    const poseActions: Partial<Record<Xiaokui3DPose, THREE.AnimationAction>> = {};
     let activeClip: Xiaokui3DPose = stateRef.current.pose;
     let loadedRoot: THREE.Object3D | null = null;
     let skinnedMeshRef: THREE.Mesh | null = null;
-    let currentYOffset = -0.02;
+    let currentYOffset = POSE_FRAMING[stateRef.current.pose].y;
+    let currentScale = POSE_FRAMING[stateRef.current.pose].scale;
+    let currentPoseYaw = POSE_FRAMING[stateRef.current.pose].yaw;
+    let currentPosePitch = POSE_FRAMING[stateRef.current.pose].pitch;
     let sitBlend = stateRef.current.pose === 'sit' ? 1 : 0;
     let waveBlend = 0;
 
@@ -366,22 +389,29 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
           mixer = new THREE.AnimationMixer(model);
           const clips = gltf.animations || [];
-          const sitClip =
-            clips.find((c) => c.name.toLowerCase().includes('sit')) || clips[0] || null;
-          const talkClip =
-            clips.find((c) => c.name.toLowerCase().includes('talk')) || clips[1] || sitClip;
+          const findClip = (needle: string) =>
+            clips.find((c) => c.name.toLowerCase().includes(needle)) || null;
 
-          if (sitClip) {
-            sitAction = mixer.clipAction(sitClip);
-            sitAction.setLoop(THREE.LoopRepeat, Infinity);
-          }
-          if (talkClip && talkClip !== sitClip) {
-            talkAction = mixer.clipAction(talkClip);
-            talkAction.setLoop(THREE.LoopRepeat, Infinity);
-          }
+          const clipMap: Record<Xiaokui3DPose, THREE.AnimationClip | null> = {
+            sit: findClip('sit') || clips[0] || null,
+            talk: findClip('talk'),
+            run: findClip('run'),
+            jump: findClip('jump'),
+            lay: findClip('lay'),
+            excited: findClip('excit'),
+          };
+
+          (Object.keys(clipMap) as Xiaokui3DPose[]).forEach((key) => {
+            const clip = clipMap[key];
+            if (clip && mixer) {
+              const act = mixer.clipAction(clip);
+              act.setLoop(THREE.LoopRepeat, Infinity);
+              poseActions[key] = act;
+            }
+          });
 
           activeClip = stateRef.current.pose;
-          const initialAction = activeClip === 'talk' ? talkAction || sitAction : sitAction;
+          const initialAction = poseActions[activeClip] || poseActions.sit;
           if (initialAction) {
             initialAction.reset().play();
             mixer.update(0.016);
@@ -600,15 +630,21 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         Math.min(1, dt * 5)
       );
 
-      // Silky real-time skeletal crossfade between Sitting and Talking On Phone
-      if (mixer && sitAction && talkAction && curPose !== activeClip) {
-        const fromAct = activeClip === 'talk' ? talkAction : sitAction;
-        const toAct = curPose === 'talk' ? talkAction : sitAction;
-        toAct.reset();
-        toAct.setEffectiveTimeScale(1);
-        toAct.setEffectiveWeight(1);
-        toAct.play();
-        fromAct.crossFadeTo(toAct, 0.42, true);
+      // Silky real-time skeletal crossfade across all 6 Mixamo mocap clips
+      // Use a gentler 0.55s transition whenever entering or waking up from `lay` so posture never snaps abruptly
+      if (mixer && curPose !== activeClip) {
+        const fromAct = poseActions[activeClip] || poseActions.sit;
+        const toAct = poseActions[curPose] || poseActions.sit;
+        const fadeDur = curPose === 'lay' || activeClip === 'lay' ? 0.55 : 0.34;
+        if (toAct && fromAct && toAct !== fromAct) {
+          toAct.reset();
+          toAct.setEffectiveTimeScale(1);
+          toAct.setEffectiveWeight(1);
+          toAct.play();
+          fromAct.crossFadeTo(toAct, fadeDur, true);
+        } else if (toAct) {
+          toAct.reset().play();
+        }
         activeClip = curPose;
       }
 
@@ -714,7 +750,8 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
       // Real skeletal head-bone cursor tracking
       if (bones.head && !dragActive) {
-        const lookScale = curPose === 'talk' ? 0.45 : 1.0;
+        const lookScale =
+          curPose === 'sit' ? 1.0 : curPose === 'lay' ? 0.12 : curPose === 'run' ? 0.3 : 0.45;
         tmpEuler.set(
           (smoothLook.y * 0.12 + (isAtt ? 0.05 : 0)) * lookScale,
           smoothLook.x * 0.28 * lookScale,
@@ -738,19 +775,31 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         }
       }
 
+      const frame = POSE_FRAMING[curPose] || POSE_FRAMING.sit;
+      const runDir = stateRef.current.facingDir;
+      // When physically running left (-1) or right (+1) across the bar, turn Xiaokui cleanly in stride direction!
+      const targetPoseYaw =
+        curPose === 'run' && runDir !== 0 ? runDir * 1.34 : frame.yaw;
       const bounceHop = celebrateActive
         ? Math.abs(Math.sin(gestureElapsed * Math.PI * 2)) * 0.085 * celebrateEnv
         : 0;
-      const targetYOffset = -0.02 + tickleEnv * 0.035 + bounceHop;
-      currentYOffset += (targetYOffset - currentYOffset) * Math.min(1, dt * 8.0);
+      const targetYOffset = frame.y + tickleEnv * 0.035 + bounceHop;
+      const isLayTransition = curPose === 'lay' || Math.abs(currentPoseYaw - targetPoseYaw) > 0.7;
+      const lerpAlpha = Math.min(1, dt * (isLayTransition ? 4.8 : 7.5));
+      currentYOffset += (targetYOffset - currentYOffset) * lerpAlpha;
+      currentScale += (frame.scale - currentScale) * lerpAlpha;
+      currentPoseYaw += (targetPoseYaw - currentPoseYaw) * Math.min(1, dt * (curPose === 'run' ? 10.5 : 5.5));
+      currentPosePitch += (frame.pitch - currentPosePitch) * lerpAlpha;
+
       if (loadedRoot) {
         loadedRoot.position.y = currentYOffset;
+        loadedRoot.scale.setScalar(currentScale);
       }
 
-      const idleYaw = -0.14 * sitBlend + Math.sin(gestureElapsed * 6.4) * 0.22 * celebrateEnv;
-      const baseReclineX = -0.065 * sitBlend;
-      pivot.rotation.y = userYaw + idleYaw + (dragActive ? 0 : smoothLook.x * 0.12);
-      pivot.rotation.x = userPitch + baseReclineX;
+      const idleYaw = currentPoseYaw + Math.sin(gestureElapsed * 6.4) * 0.22 * celebrateEnv;
+      const cursorLookYaw = curPose === 'run' ? 0 : dragActive ? 0 : smoothLook.x * 0.12;
+      pivot.rotation.y = userYaw + idleYaw + cursorLookYaw;
+      pivot.rotation.x = userPitch + currentPosePitch;
 
       // Update 3D Starlight Motes (ambient gentle orbit + burst physics on interactions!)
       if (stateRef.current.burstReq !== lastHandledBurst) {

@@ -8,7 +8,7 @@ import { hapticTick } from '../utils/haptics';
 import { sfx } from '../utils/sfx';
 import { GenerativeBlocks } from './GenerativeBlocks';
 import { AgentPipelineCard } from './ui/AgentPipelineCard';
-import type { Xiaokui3DAction, XiaokuiHitZone } from './ui/Xiaokui3DModel';
+import type { Xiaokui3DAction, Xiaokui3DPose, XiaokuiHitZone } from './ui/Xiaokui3DModel';
 
 const Xiaokui3DModel = lazy(() =>
   import('./ui/Xiaokui3DModel').then((m) => ({ default: m.Xiaokui3DModel }))
@@ -285,9 +285,31 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 }) => {
   const t = TRANSLATIONS[lang];
   const [followUp, setFollowUp] = useState('');
+  const [chatPose, setChatPose] = useState<Xiaokui3DPose>('sit');
   const [chatAction, setChatAction] = useState<Xiaokui3DAction>('idle');
   const [chatActionTick, setChatActionTick] = useState(0);
+  const [chatRunFacing, setChatRunFacing] = useState<-1 | 0 | 1>(0);
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
+  const chatPoseTimerRef = useRef<number | null>(null);
+  const chatWakeTimerRef = useRef<number | null>(null);
+  const chatRunnerWrapRef = useRef<HTMLDivElement | null>(null);
+  const chatPoseRef = useRef<Xiaokui3DPose>(chatPose);
+  chatPoseRef.current = chatPose;
+  const chatRunMotionRef = useRef<{
+    phase: 'idle' | 'patrol' | 'chase' | 'returning';
+    x: number;
+    targetX: number;
+    dir: -1 | 1;
+    lastCursorInsideAt: number;
+    afterReturn: 'sit' | 'excited';
+  }>({
+    phase: 'idle',
+    x: 0,
+    targetX: 0,
+    dir: -1,
+    lastCursorInsideAt: 0,
+    afterReturn: 'sit',
+  });
   const copyLabels = COPY_LABELS[lang];
 
   const handleCopyTurn = (turnId: string, text: string) => {
@@ -305,28 +327,227 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const isAnyStreaming = turns.some((tr) => tr.isStreaming);
   const latestTokensCount = turns[turns.length - 1]?.tokens.length ?? 0;
 
-  // Celebrate with a cheerful skeletal wave the instant Xiaokui finishes replying!
   useEffect(() => {
-    if (prevStreamingRef.current && !isAnyStreaming && latestTokensCount > 0) {
-      setChatAction('wave');
+    return () => {
+      if (chatPoseTimerRef.current) window.clearTimeout(chatPoseTimerRef.current);
+      if (chatWakeTimerRef.current) window.clearTimeout(chatWakeTimerRef.current);
+    };
+  }, []);
+
+  // Cursor-chase sensor along the Chat follow-up bar when idle
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const wrap = chatRunnerWrapRef.current;
+      const parent = wrap?.parentElement;
+      if (!wrap || !parent) return;
+
+      const m = chatRunMotionRef.current;
+      if (m.phase === 'patrol') return;
+      if (chatPoseRef.current !== 'sit' && chatPoseRef.current !== 'run') return;
+
+      const rect = parent.getBoundingClientRect();
+      const insideX = e.clientX >= rect.left - 24 && e.clientX <= rect.right + 24;
+      const insideY = e.clientY >= rect.top - 105 && e.clientY <= rect.bottom + 36;
+      if (!insideX || !insideY) return;
+
+      m.lastCursorInsideAt = performance.now();
+      const homeCenterX = rect.right - 48 - 55; // right-12 (48px) + half of 110px canvas
+      const minX = -Math.max(220, Math.min(460, rect.width - 130));
+      const desiredX = Math.max(minX, Math.min(14, e.clientX - homeCenterX));
+      m.targetX = desiredX;
+
+      const delta = desiredX - m.x;
+      if (Math.abs(delta) > 52) {
+        const nextDir: -1 | 1 = delta < 0 ? -1 : 1;
+        if (m.phase !== 'chase' || m.dir !== nextDir) {
+          m.phase = 'chase';
+          m.dir = nextDir;
+          setChatRunFacing(nextDir);
+        }
+        if (chatPoseRef.current !== 'run') {
+          setChatPose('run');
+          setChatAction('run');
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onPointerMove);
+  }, []);
+
+  // Real physical running loop across the Chat follow-up bar (patrol + cursor chase + run-back home!)
+  useEffect(() => {
+    let rafId = 0;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      rafId = window.requestAnimationFrame(tick);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      const m = chatRunMotionRef.current;
+      const wrap = chatRunnerWrapRef.current;
+
+      if (m.phase === 'idle') {
+        return;
+      }
+
+      const maxLeft = -420;
+      const speed = m.phase === 'returning' ? 195 : m.phase === 'chase' ? 190 : 155;
+
+      if (m.phase === 'chase') {
+        const diff = m.targetX - m.x;
+        if (Math.abs(diff) <= 14) {
+          m.phase = 'idle';
+          setChatRunFacing(0);
+          if (chatPoseRef.current !== 'sit') {
+            setChatPose('sit');
+            setChatAction('idle');
+          }
+        } else {
+          const step = Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
+          const nextDir: -1 | 1 = diff < 0 ? -1 : 1;
+          if (m.dir !== nextDir) {
+            m.dir = nextDir;
+            setChatRunFacing(nextDir);
+          }
+          m.x += step;
+        }
+      } else if (m.phase === 'patrol') {
+        m.x += m.dir * speed * dt;
+        if (m.x <= maxLeft) {
+          m.x = maxLeft;
+          m.dir = 1;
+          setChatRunFacing(1);
+        } else if (m.x >= 0) {
+          m.x = 0;
+          m.dir = -1;
+          setChatRunFacing(-1);
+        }
+      } else if (m.phase === 'returning') {
+        m.dir = m.x < 0 ? 1 : -1;
+        m.x = m.x < 0 ? Math.min(0, m.x + speed * dt) : Math.max(0, m.x - speed * dt);
+        if (Math.abs(m.x) <= 0.5) {
+          m.x = 0;
+          m.phase = 'idle';
+          setChatRunFacing(0);
+          if (wrap) wrap.style.transform = 'translate3d(0px, 0px, 0px)';
+
+          if (m.afterReturn === 'excited') {
+            setChatPose('excited');
+            setChatAction('excited');
+            setChatActionTick((n) => n + 1);
+            if (chatPoseTimerRef.current) window.clearTimeout(chatPoseTimerRef.current);
+            chatPoseTimerRef.current = window.setTimeout(() => {
+              setChatPose('sit');
+              setChatAction('idle');
+            }, 3400);
+          } else {
+            setChatPose('sit');
+            setChatAction('idle');
+          }
+          return;
+        }
+      }
+
+      if (wrap) {
+        wrap.style.transform = `translate3d(${m.x.toFixed(1)}px, 0px, 0px)`;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  // State-synced real Mixamo mocap: if lying down, sits up smoothly first before sprinting!
+  useEffect(() => {
+    const m = chatRunMotionRef.current;
+    if (chatWakeTimerRef.current) window.clearTimeout(chatWakeTimerRef.current);
+
+    if (isAnyStreaming) {
+      if (chatPoseTimerRef.current) window.clearTimeout(chatPoseTimerRef.current);
+      const startRun = () => {
+        m.phase = 'patrol';
+        m.dir = m.x <= -220 ? 1 : -1;
+        setChatRunFacing(m.dir);
+        setChatPose('run');
+        setChatAction('run');
+      };
+      if (chatPoseRef.current === 'lay') {
+        m.phase = 'idle';
+        setChatRunFacing(0);
+        setChatPose('sit');
+        setChatAction('sitBack');
+        chatWakeTimerRef.current = window.setTimeout(startRun, 620);
+      } else {
+        startRun();
+      }
+    } else if (prevStreamingRef.current && latestTokensCount > 0) {
+      // Stop right where she is along the bar and cheer with Excited, then sit cleanly in place!
+      m.phase = 'idle';
+      setChatRunFacing(0);
+      setChatPose('excited');
+      setChatAction('excited');
       setChatActionTick((n) => n + 1);
+      if (chatPoseTimerRef.current) window.clearTimeout(chatPoseTimerRef.current);
+      chatPoseTimerRef.current = window.setTimeout(() => {
+        setChatPose('sit');
+        setChatAction('idle');
+      }, 3400);
     }
     prevStreamingRef.current = isAnyStreaming;
   }, [isAnyStreaming, latestTokensCount]);
 
   const handleChatMascotInteract = (zone: XiaokuiHitZone, kind: 'click' | 'dblclick' | 'rub') => {
+    if (chatPoseTimerRef.current) window.clearTimeout(chatPoseTimerRef.current);
+    if (chatWakeTimerRef.current) window.clearTimeout(chatWakeTimerRef.current);
+    chatRunMotionRef.current.phase = 'idle';
+    setChatRunFacing(0);
+
+    // While lying down, tapping always sits her up gently first instead of snapping straight to standing!
+    if (chatPose === 'lay' && kind !== 'rub') {
+      sfx.tick(680, 0.022);
+      setChatPose('sit');
+      setChatAction('sitBack');
+      setChatActionTick((n) => n + 1);
+      return;
+    }
+
+    const scheduleSit = (ms: number) => {
+      chatPoseTimerRef.current = window.setTimeout(() => {
+        setChatPose('sit');
+        setChatAction('idle');
+      }, ms);
+    };
+
     if (kind === 'dblclick') {
       sfx.foleyTwirl();
-      setChatAction('twirl');
-    } else if (zone === 'head' || kind === 'rub') {
+      setChatPose('excited');
+      setChatAction('excited');
+      scheduleSit(5200);
+    } else if (kind === 'rub') {
       sfx.foleyHeadpat();
+      setChatPose('lay');
+      setChatAction('lay');
+      scheduleSit(6500);
+    } else if (zone === 'head') {
+      sfx.foleyHeadpat();
+      setChatPose('sit');
       setChatAction('headpat');
     } else if (zone === 'feet') {
       sfx.foleyTickle();
-      setChatAction('tickle');
+      setChatPose('jump');
+      setChatAction('jump');
+      scheduleSit(3800);
+    } else if (chatPose !== 'sit') {
+      sfx.tick(700, 0.02);
+      setChatPose('sit');
+      setChatAction('idle');
     } else {
       sfx.foleyWave();
-      setChatAction('wave');
+      setChatPose('excited');
+      setChatAction('excited');
+      scheduleSit(4500);
     }
     setChatActionTick((n) => n + 1);
   };
@@ -501,10 +722,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         <div className="relative mx-auto w-full max-w-2xl">
           {LAB_FEATURES.XIAOKUI_MASCOT && (
             <div
-              className="pointer-events-none absolute bottom-[calc(100%-58px)] right-12 z-20 hidden sm:block"
+              ref={chatRunnerWrapRef}
+              className={`pointer-events-none absolute right-12 z-20 hidden will-change-transform transition-[bottom] duration-500 ease-out sm:block ${
+                chatPose === 'sit'
+                  ? 'bottom-[calc(100%-58px)]'
+                  : chatPose === 'lay'
+                    ? 'bottom-[calc(100%-40px)]'
+                    : 'bottom-[calc(100%-16px)]'
+              }`}
               data-cursor={
                 isAnyStreaming
-                  ? 'AI · THINKING'
+                  ? 'AI · RUNNING'
                   : lang === 'zh'
                     ? '3D · 互动'
                     : lang === 'ja'
@@ -515,7 +743,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               <div className="pointer-events-auto">
                 <Suspense fallback={<div className="h-[144px] w-[110px]" aria-hidden="true" />}>
                   <Xiaokui3DModel
-                    pose="sit"
+                    pose={chatPose}
                     action={chatAction}
                     actionTick={chatActionTick}
                     typingPulse={followUp.length + Math.floor(latestTokensCount / 6)}
@@ -523,6 +751,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     width={110}
                     height={144}
                     attentive={isAnyStreaming || followUp.trim().length > 0}
+                    facingDir={chatRunFacing}
                     onZoneInteract={handleChatMascotInteract}
                   />
                 </Suspense>
