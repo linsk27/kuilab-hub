@@ -265,14 +265,26 @@ export default function App() {
       return;
     }
     const routeTitles: Record<PageRoute, string> = {
-      home: 'KUI LAB — 404_@林达',
+      home: 'KUI LAB — 404_@林达 | AI-Native 个人实验室',
       writing: `${t.dock.work} · Writing — KUI LAB`,
       projects: `${t.dock.work} · GitHub — KUI LAB`,
       sites: `${t.dock.sites} — KUI LAB`,
       lab: `${t.dock.play} — KUI LAB`,
       about: `${t.dock.about} — KUI LAB`,
     };
+    const routeDescriptions: Record<PageRoute, string> = {
+      home: 'KUI LAB — 404_@林达（林仕逵）的 AI-Native 个人实验室与站群中枢：AI Agent、全栈工程与 3D 交互作品集。',
+      writing: '技术写作与工程复盘：AI Agent Skill 架构、RAG 检索、本地模型运维与前端工程实践。',
+      projects: 'GitHub 3D 贡献天际线与代表性开源项目：竞见、面试边注、ProofPR、Local AI Ops 与 Signal Atlas。',
+      sites: 'KuiLab 线上站群全景体验：GBlog、面试边注、大肥鱼账本与 Signal Atlas 3D 工作站。',
+      lab: 'Play 交互实验室：AI 2048、神经弹球、落沙物理沙盘、ASCII 视觉工坊与 WebGL 流体着色器。',
+      about: '关于 404_@林达（林仕逵）：个人履历、3D 全息挂牌、手绘访客签名墙与物理标签墙。',
+    };
     document.title = routeTitles[route] || 'KUI LAB — 404_@林达';
+    const descMeta = document.querySelector('meta[name="description"]');
+    if (descMeta && routeDescriptions[route]) {
+      descMeta.setAttribute('content', routeDescriptions[route]);
+    }
   }, [route, lang, turns.length, t.dock]);
 
   // Auto-detect visitor IP / VPN country on load and adapt default language

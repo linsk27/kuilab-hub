@@ -1,4 +1,4 @@
-import { readJsonBody } from '../shared/http-utils.js';
+import { isAllowedOrigin, isIpRateLimited, readJsonBody } from '../shared/http-utils.js';
 import { retrieveKnowledge } from '../shared/kb-retriever.js';
 import { buildGroundedSystemPrompt } from '../shared/persona.js';
 import { resolveSlotsAndRoute } from '../shared/slots.js';
@@ -6,32 +6,6 @@ import { resolveSlotsAndRoute } from '../shared/slots.js';
 const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4';
 const DEFAULT_MODEL = 'glm-4.7-flash';
 const DEFAULT_FALLBACKS = ['glm-4.5-flash', 'glm-4-flash-250414'];
-
-// Lightweight in-memory per-IP rate limiter (25 requests / 60s)
-const ipHits = new Map();
-function isRateLimited(req) {
-  const fwd = req.headers?.['x-forwarded-for'];
-  const ip =
-    (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') ||
-    req.socket?.remoteAddress ||
-    'local';
-  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return false;
-
-  const now = Date.now();
-  const list = (ipHits.get(ip) || []).filter((ts) => now - ts < 60_000);
-  if (list.length >= 25) {
-    ipHits.set(ip, list);
-    return true;
-  }
-  list.push(now);
-  ipHits.set(ip, list);
-  if (ipHits.size > 500) {
-    for (const [k, v] of ipHits) {
-      if (v.length === 0 || now - v[v.length - 1] > 60_000) ipHits.delete(k);
-    }
-  }
-  return false;
-}
 
 function sendSSE(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -202,7 +176,13 @@ export async function handleAgentRequest(req, res) {
     res.end();
     return;
   }
-  if (isRateLimited(req)) {
+  if (!isAllowedOrigin(req)) {
+    res.statusCode = 403;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: 'Forbidden origin' }));
+    return;
+  }
+  if (await isIpRateLimited(req, 'agent', 18, 60)) {
     res.statusCode = 429;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify({ error: '请求过于频繁，请稍后再试。' }));

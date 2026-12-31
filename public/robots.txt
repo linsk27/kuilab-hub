@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
 
+# AI & LLM Crawlers (GEO)
+# Structured site overview: https://www.kuilab.cn/llms.txt
+
 Sitemap: https://www.kuilab.cn/sitemap.xml

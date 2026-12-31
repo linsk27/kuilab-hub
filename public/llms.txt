@@ -1,0 +1,26 @@
+# KUI LAB — 404_@林达 (Shikui Lin / Linda)
+
+> AI-Native Personal Hub, Interactive 3D Playground, and Full-Stack Portfolio built by Shikui Lin (`404_@林达`, GitHub `@linsk27`).
+> Core Philosophy: "Build something verifiable first, then talk about how smart it is." (先做能验证的东西，再谈它是否聪明。)
+
+## About the Creator
+- Name: 林仕逵 (Shikui Lin / 404_@林达 / Linda)
+- Focus: AI Application Engineering (AI Agent Workflows, Hybrid RAG, SSE Streaming, Generative UI), Full-Stack Web (React 19, Vue 3, TypeScript, Flask, Node.js), Interactive 3D & WebGL (Three.js, GLSL Shaders, Mixamo Skeletal Rigging)
+- Education: Huizhou University (惠州学院), Software Engineering (B.Eng., Class of 2026)
+- Internships: Guangdong Huananhu Tech (AI Application Developer), Midea Group (Frontend Engineer), Xiamen BrandArk (Frontend Engineer)
+- Resume PDF: https://www.kuilab.cn/resume.pdf
+- GitHub: https://github.com/linsk27
+- Bilibili: https://space.bilibili.com/674582664
+- Contact: WeChat `linsk27` · Email `1809578063@qq.com`
+
+## Live Websites (`*.kuilab.cn` Ecosystem)
+- [KUI LAB Main Hub](https://www.kuilab.cn/): AI-Native personal hub with a 6-clip 3D skeletal mascot (Xiaokui / Kui-chan), live RAG AI assistant, 3D GitHub Topographic Skyline, frameless 3D Dome article gallery, WebGL Fluid Shader Lab, and real-time focus soundscapes.
+- [GBlog](https://gblog.kuilab.cn/): Technical writing on AI Agent engineering, Agent Skills, local LLM operations, and full-stack architecture.
+- [面试边注 / Interview Margin](https://interview.kuilab.cn/): Interactive technical interview prep with plain-language explanations, diagrams, and an AI interviewer rubric.
+- [大肥鱼账本 / Dafeiyu Ledger](https://dsmoney.kuilab.cn/): Real-time interactive personal ledger app (React + Vite + Capacitor).
+- [Signal Atlas](https://linsk27.dpdns.org/): Three.js + CSS3D interactive 3D workstation embedding live websites.
+
+## Featured Engineering Projects
+- [竞见 / Jingjian](https://linsk27.github.io/projects/jingjian/): 8-stage resumable AI brand competitive research agent with Playwright CDP capture, SQLite FTS5 + Embedding RRF hybrid RAG, and traceable PPT/HTML report generation.
+- [ProofPR](https://linsk27.github.io/projects/proofpr/): Deterministic GitHub Actions PR review rules engine based on diff parsing and Evidence Contracts (zero LLM hallucination).
+- [Agent Skills Hub](https://linsk27.github.io/skills/): Fail-closed operational Agent Skills including Codex Home Migrate.

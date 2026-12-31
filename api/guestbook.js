@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJsonBody } from '../shared/http-utils.js';
+import { isAllowedOrigin, isIpRateLimited, readJsonBody } from '../shared/http-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -192,7 +192,12 @@ export async function handleGuestbookRequest(req, res) {
   }
 
   if (req.method === 'POST') {
-    if (isPostLimited(req)) {
+    if (!isAllowedOrigin(req)) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ error: 'Forbidden origin' }));
+      return;
+    }
+    if (isPostLimited(req) || (await isIpRateLimited(req, 'guestbook', 5, 300))) {
       res.statusCode = 429;
       res.end(JSON.stringify({ error: '留言太频繁，请稍后再试' }));
       return;

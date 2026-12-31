@@ -51,6 +51,10 @@ export async function handleImageProxyRequest(req, res) {
   if (cached && Date.now() - cached.ts < 30 * 60 * 1000) {
     res.statusCode = 200;
     res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (cached.contentType.includes('svg')) {
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    }
     res.setHeader(
       'Cache-Control',
       'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000'
@@ -97,6 +101,10 @@ export async function handleImageProxyRequest(req, res) {
 
     res.statusCode = 200;
     res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (contentType.includes('svg')) {
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    }
     res.setHeader(
       'Cache-Control',
       'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000'

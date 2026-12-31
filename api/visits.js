@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isAllowedOrigin, isIpRateLimited } from '../shared/http-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -204,7 +205,18 @@ export async function handleVisitsRequest(req, res) {
     // ignore
   }
 
-  const increment = req.method === 'POST' && !isHeartbeat;
+  const isPost = req.method === 'POST';
+  if (isPost && !isAllowedOrigin(req)) {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: 'Forbidden origin' }));
+    return;
+  }
+
+  let increment = isPost && !isHeartbeat;
+  if (increment && (await isIpRateLimited(req, 'visits-pv', 4, 60))) {
+    // Softly downgrade burst POST spam to read-only so bots cannot inflate PV
+    increment = false;
+  }
   const effectiveSid = sid || hashVisitor(req);
 
   const result =
