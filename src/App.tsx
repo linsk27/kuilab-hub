@@ -543,8 +543,8 @@ export default function App() {
         }}
       />
 
-      {/* Minimal Top Brand + True-Center Dynamic Island + Compact Utilities */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
+      {/* Minimal Top Brand + True-Center Dynamic Island + Compact Utilities + Soft Edge-Fade Veil */}
+      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg)]/82 backdrop-blur-xl">
         <div className="relative mx-auto flex h-12 max-w-6xl items-center justify-between px-3.5 sm:px-8">
           <div className="relative z-10 flex justify-start">
             <button
@@ -618,12 +618,21 @@ export default function App() {
               type="button"
               onClick={(e) => handleToggleTheme(e)}
               title={theme === 'dark' ? t.header.toLightTitle : t.header.toDarkTitle}
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)] active:scale-95"
             >
               {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
           </div>
         </div>
+        {/* Cinematic soft gradient fade veil below header so scrolling prose glides smoothly beneath Dynamic Island */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-full h-6"
+          style={{
+            background:
+              'linear-gradient(to bottom, color-mix(in srgb, var(--bg) 76%, transparent) 0%, transparent 100%)',
+          }}
+        />
       </header>
 
       {/* Multi-Page Stage */}
@@ -712,9 +721,9 @@ export default function App() {
 
                 {/* 3 Whisper-Clean Magnetic Inline Pills */}
                 <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.38, delay: 0.17, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  transition={{ duration: 0.4, delay: 0.17, ease: [0.22, 1, 0.36, 1] }}
                   className="mt-4 flex flex-wrap items-center gap-2"
                 >
                   {[
@@ -734,7 +743,7 @@ export default function App() {
                             dismissMeGuide();
                             ask(item.prompt);
                           }}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-[0.97] ${
                             highlightMe
                               ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)] ring-2 ring-[var(--text)]/15 ring-offset-2 ring-offset-[var(--bg)]'
                               : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
@@ -783,9 +792,15 @@ export default function App() {
               </div>
 
               {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}
-              <div className="shrink-0" data-cursor="MORPH">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                transition={{ duration: 0.52, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                className="shrink-0"
+                data-cursor="MORPH"
+              >
                 <NeuralPointCloud theme={theme} coreState={coreState} size={400} />
-              </div>
+              </motion.div>
             </motion.section>
           )}
 

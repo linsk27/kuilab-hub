@@ -236,6 +236,49 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
     return () => cleanups.forEach((fn) => fn());
   }, [loaded]);
 
+  // Mount interactive hover Copy buttons onto every <pre> code block inside the article prose
+  useEffect(() => {
+    const root = proseRef.current;
+    if (!root || !loaded) return;
+    const copyLabel =
+      lang === 'zh' ? '复制' : lang === 'ja' ? 'コピー' : lang === 'fr' ? 'Copier' : 'Copy';
+    const copiedLabel =
+      lang === 'zh' ? '已复制 ✓' : lang === 'ja' ? '完了 ✓' : lang === 'fr' ? 'Copié ✓' : 'Copied ✓';
+
+    const pres = Array.from(root.querySelectorAll('pre'));
+    const cleanups: (() => void)[] = [];
+    for (const pre of pres) {
+      if (pre.querySelector('.kui-code-copy-btn')) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'kui-code-copy-btn';
+      btn.textContent = copyLabel;
+      let resetTimer: number | null = null;
+      const onClick = (ev: MouseEvent) => {
+        ev.stopPropagation();
+        const codeEl = pre.querySelector('code');
+        const text = (codeEl ? codeEl.textContent : pre.textContent) || '';
+        navigator.clipboard?.writeText(text.trim()).catch(() => {});
+        sfx.tick(780, 0.022);
+        btn.textContent = copiedLabel;
+        btn.setAttribute('data-copied', '1');
+        if (resetTimer) window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
+          btn.textContent = copyLabel;
+          btn.removeAttribute('data-copied');
+        }, 1600);
+      };
+      btn.addEventListener('click', onClick);
+      pre.insertBefore(btn, pre.firstChild);
+      cleanups.push(() => {
+        if (resetTimer) window.clearTimeout(resetTimer);
+        btn.removeEventListener('click', onClick);
+        btn.remove();
+      });
+    }
+    return () => cleanups.forEach((fn) => fn());
+  }, [loaded, lang]);
+
   // Reading progress bar (supports both window scroll on desktop & <main> scroll on mobile shell)
   useEffect(() => {
     const mainEl = document.querySelector('main');
@@ -330,13 +373,13 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="relative mx-auto w-full max-w-5xl px-4 pb-36 pt-4 sm:px-8 sm:pb-28 sm:pt-6"
     >
-      {/* Top Hairline Reading Progress Beam */}
+      {/* Top Warm-Gold Hairline Reading Progress Filament */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 right-0 top-12 z-30 h-[2px] bg-transparent"
+        className="pointer-events-none fixed left-0 right-0 top-12 z-40 h-[2px] bg-transparent"
       >
         <div
-          className="h-full bg-[var(--text)] transition-[width] duration-100 ease-out"
+          className="h-full bg-gradient-to-r from-[var(--text-2)] via-amber-400 to-amber-300 shadow-[0_0_10px_rgba(245,199,107,0.55)] transition-[width] duration-100 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>

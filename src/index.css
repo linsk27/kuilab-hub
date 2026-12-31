@@ -2,43 +2,53 @@
 
 :root,
 [data-theme='dark'] {
-  --bg: #363940;
-  --surface: rgba(67, 71, 80, 0.86);
-  --surface-solid: #464a54;
-  --surface-hover: #535864;
-  --border: rgba(255, 255, 255, 0.19);
-  --border-strong: rgba(255, 255, 255, 0.42);
-  --text: #ffffff;
-  --text-2: #e3e6ed;
-  --text-3: #bcc2cf;
+  --bg: #262930;
+  --surface: rgba(46, 50, 59, 0.84);
+  --surface-solid: #313540;
+  --surface-hover: #3b404d;
+  --border: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.30);
+  --specular-rim: rgba(255, 255, 255, 0.14);
+  --text: #f8f9fc;
+  --text-2: #d8dce6;
+  --text-3: #9da4b4;
   --invert-bg: #f5f6f8;
-  --invert-text: #282b31;
-  --grid-dot: rgba(255, 255, 255, 0.18);
-  --shadow: 0 20px 48px -22px rgba(0, 0, 0, 0.34);
-  --shimmer-a: rgba(255, 255, 255, 0.1);
-  --shimmer-b: rgba(255, 255, 255, 0.28);
+  --invert-text: #1c1e24;
+  --grid-dot: rgba(255, 255, 255, 0.14);
+  --shadow:
+    inset 0 1px 0 var(--specular-rim),
+    0 1px 2px rgba(0, 0, 0, 0.24),
+    0 22px 48px -22px rgba(0, 0, 0, 0.52);
+  --shimmer-a: rgba(255, 255, 255, 0.08);
+  --shimmer-b: rgba(255, 255, 255, 0.24);
   --glare-color: rgba(255, 255, 255, 0.085);
-  --beam-color: rgba(255, 255, 255, 0.58);
+  --beam-color: rgba(245, 206, 128, 0.68);
+  --grain-opacity: 0.034;
 }
 
 [data-theme='light'] {
   --bg: #ffffff;
-  --surface: rgba(255, 255, 255, 0.84);
-  --surface-solid: #f4f4f5;
-  --surface-hover: #e9e9ec;
-  --border: rgba(0, 0, 0, 0.085);
-  --border-strong: rgba(0, 0, 0, 0.22);
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-solid: #f4f4f6;
+  --surface-hover: #eaecef;
+  --border: rgba(17, 17, 19, 0.085);
+  --border-strong: rgba(17, 17, 19, 0.22);
+  --specular-rim: rgba(255, 255, 255, 0.96);
   --text: #111113;
   --text-2: #52525b;
-  --text-3: #8e8e96;
+  --text-3: #8a8a94;
   --invert-bg: #111113;
   --invert-text: #ffffff;
   --grid-dot: rgba(0, 0, 0, 0.08);
-  --shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.14);
+  --shadow:
+    inset 0 1px 0 var(--specular-rim),
+    0 1px 2px rgba(17, 17, 19, 0.04),
+    0 22px 54px -26px rgba(17, 17, 19, 0.14);
   --shimmer-a: rgba(0, 0, 0, 0.04);
   --shimmer-b: rgba(0, 0, 0, 0.14);
   --glare-color: rgba(0, 0, 0, 0.045);
-  --beam-color: rgba(17, 17, 19, 0.42);
+  --beam-color: rgba(17, 17, 19, 0.44);
+  --grain-opacity: 0.022;
 }
 
 @layer base {
@@ -57,7 +67,37 @@
     font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
     transition: background-color 280ms ease, color 280ms ease;
+  }
+
+  /* Ultra-fine static paper / anodized-metal film grain (zero JS overhead) */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    pointer-events: none;
+    opacity: var(--grain-opacity, 0.024);
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+  }
+
+  [data-theme='dark'] ::selection {
+    background: rgba(245, 199, 107, 0.34);
+    color: #ffffff;
+  }
+
+  [data-theme='light'] ::selection {
+    background: #111113;
+    color: #ffffff;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--text) 42%, transparent);
+    outline-offset: 2px;
   }
 }
 
@@ -120,11 +160,15 @@
 }
 
 .kui-panel-interactive {
-  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease, box-shadow 220ms ease;
 }
 
 .kui-panel-interactive:hover {
   border-color: var(--border-strong);
+}
+
+.kui-panel-interactive:active {
+  transform: scale(0.992);
 }
 
 /* Smooth shimmer sweep for AI thinking state */
@@ -515,6 +559,7 @@
 }
 
 .kui-prose pre {
+  position: relative;
   margin: 1.4em 0;
   overflow-x: auto;
   border-radius: 0.95rem;
@@ -524,6 +569,47 @@
   font-size: 12.5px;
   line-height: 1.65;
   color: var(--text);
+}
+
+.kui-prose pre .kui-code-copy-btn {
+  position: sticky;
+  float: right;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+  margin: -0.2rem -0.2rem 0 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
+  backdrop-filter: blur(8px);
+  padding: 0.22rem 0.55rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms ease, color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+.kui-prose pre:hover .kui-code-copy-btn,
+.kui-prose pre .kui-code-copy-btn:focus-visible,
+.kui-prose pre .kui-code-copy-btn[data-copied='1'] {
+  opacity: 1;
+}
+
+.kui-prose pre .kui-code-copy-btn:hover {
+  color: var(--text);
+  border-color: var(--text);
+}
+
+@media (hover: none) {
+  .kui-prose pre .kui-code-copy-btn {
+    opacity: 0.85;
+  }
 }
 
 .kui-prose pre code {
@@ -617,8 +703,8 @@
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -626,8 +712,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 16%, transparent);
   border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 34%, transparent);
 }
 
 /* Native View Transitions API: Circular Ripple Theme Toggle */
