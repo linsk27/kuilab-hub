@@ -34,15 +34,121 @@
     />
     <meta name="twitter:image" content="https://www.kuilab.cn/og-cover.png" />
     <link rel="preload" href="/models/xiaokui-rigged.glb?v=6" as="fetch" crossorigin />
+    <script>
+      try {
+        if (localStorage.getItem('kui-theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #262930;
+        color: #f8f9fc;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #ffffff;
+        color: #111113;
+      }
+      #kui-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #262930;
+        color: #f8f9fc;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+        background-size: 64px 64px;
+      }
+      html[data-theme='light'] #kui-boot {
+        background-color: #ffffff;
+        color: #111113;
+        background-image:
+          linear-gradient(to right, rgba(17, 17, 19, 0.05) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(17, 17, 19, 0.05) 1px, transparent 1px);
+      }
+      .kui-boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+      }
+      .kui-boot-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #f5c76b;
+        box-shadow: 0 0 12px rgba(245, 199, 107, 0.75);
+        animation: kuiBootPulse 1.2s ease-in-out infinite;
+      }
+      .kui-boot-track {
+        position: relative;
+        width: 148px;
+        height: 2px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+      }
+      html[data-theme='light'] .kui-boot-track {
+        background: rgba(17, 17, 19, 0.1);
+      }
+      .kui-boot-bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 46%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent, #f5c76b, #ffffff, transparent);
+        animation: kuiBootSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      html[data-theme='light'] .kui-boot-bar {
+        background: linear-gradient(90deg, transparent, #111113, #d9a04a, transparent);
+      }
+      @keyframes kuiBootSlide {
+        0% { transform: translateX(-120%); }
+        100% { transform: translateX(260%); }
+      }
+      @keyframes kuiBootPulse {
+        0%, 100% { opacity: 0.45; transform: scale(0.86); }
+        50% { opacity: 1; transform: scale(1.12); }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="kui-boot" aria-label="Loading KUI LAB">
+        <div class="kui-boot-brand">
+          <span class="kui-boot-dot"></span>
+          <span>KUI LAB</span>
+        </div>
+        <div class="kui-boot-track"><div class="kui-boot-bar"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
