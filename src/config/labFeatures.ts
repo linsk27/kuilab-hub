@@ -11,8 +11,12 @@ export const LAB_FEATURES = {
   FLUID_SHADER_LAB: true,
   /** 4. Desktop Global: Smart Context Cursor Pill (ENTER / ORBIT / READ / MORPH / DRAG) */
   CONTEXT_CURSOR: true,
-  /** 5. Global Toggleable Easter Egg: Draggable 3D Liquid Glass Optical Refraction Lens */
-  LIQUID_GLASS_LENS: true,
+  /** 5. Global Toggleable Easter Egg: Draggable 3D Liquid Glass Optical Refraction Lens (disabled per user feedback) */
+  LIQUID_GLASS_LENS: false,
   /** 6. Home Hero: Perched Flagship Xiaokui Interactive Mascot Companion */
   XIAOKUI_MASCOT: true,
+  /** 7. Global Theme Toggle: Native View Transitions Circular Ripple Wave */
+  THEME_RIPPLE: true,
+  /** 8. Work → GitHub: Interactive 3D Contribution City Skyline (InstancedMesh) */
+  GITHUB_SKYLINE_3D: true,
 } as const;

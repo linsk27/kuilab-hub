@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Briefcase, Check, Copy, Download, Eye, FileText, Globe, GraduationCap, Mail, Printer } from 'lucide-react';
+import { ArrowUpRight, Check, Columns2, Copy, Download, ExternalLink, FileText, Globe, Mail, Maximize2, Printer, Rows2 } from 'lucide-react';
 import { FALLBACK_ARTICLES, PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, GenerativeComponentType, LangCode } from '../types/kui';
@@ -24,6 +24,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [resumeLayout, setResumeLayout] = useState<'spread' | 'single'>('spread');
   const t = TRANSLATIONS[lang];
 
   if (component === 'LiveSiteEmbed') {
@@ -271,15 +272,7 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
       URL.revokeObjectURL(url);
     };
 
-    const openPdfPreview = () => {
-      if (RESUME.pdfUrl) {
-        if (onPreviewUrl) {
-          onPreviewUrl(`${RESUME.name} · PDF`, RESUME.pdfUrl);
-        } else {
-          window.open(RESUME.pdfUrl, '_blank', 'noopener,noreferrer');
-        }
-      }
-    };
+    const pdfPages = ['/resume-page-1.webp', '/resume-page-2.webp'];
 
     return (
       <motion.div
@@ -288,10 +281,10 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
         transition={{ duration: 0.28 }}
         className="kui-panel mt-4 overflow-hidden rounded-2xl border border-[var(--border-strong)]"
       >
-        {/* Resume Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--surface-solid)] px-3.5 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
+        {/* Clean Minimal Resume PDF Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--surface-solid)] px-3.5 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--invert-bg)] text-[var(--invert-text)]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--invert-bg)] text-[var(--invert-text)]">
               <FileText className="h-4 w-4" />
             </div>
             <div>
@@ -303,16 +296,47 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Desktop Spread (Full 2-Page Overview) vs Single-Column Full-Width HD */}
+            <div className="hidden items-center rounded-lg border border-[var(--border)] bg-[var(--bg)]/80 p-0.5 sm:inline-flex">
+              <button
+                type="button"
+                onClick={() => setResumeLayout('spread')}
+                title={lang === 'zh' ? '双页全览' : '2-Page Spread'}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
+                  resumeLayout === 'spread'
+                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Columns2 className="h-3 w-3" />
+                <span>{lang === 'zh' ? '全览' : 'Spread'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setResumeLayout('single')}
+                title={lang === 'zh' ? '单页放大' : 'Full Width'}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ${
+                  resumeLayout === 'single'
+                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Rows2 className="h-3 w-3" />
+                <span>{lang === 'zh' ? '大图' : 'Large'}</span>
+              </button>
+            </div>
+
             {RESUME.pdfUrl && (
               <>
-                <button
-                  type="button"
-                  onClick={openPdfPreview}
+                <a
+                  href={RESUME.pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--invert-bg)] px-3 py-1.5 text-xs font-medium text-[var(--invert-text)] transition hover:opacity-90"
                 >
-                  <Eye className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" />
                   {t.resume.viewPdf}
-                </button>
+                </a>
                 <a
                   href={RESUME.pdfUrl}
                   download="林仕逵_Web_AI应用开发_简历.pdf"
@@ -334,155 +358,46 @@ export const GenerativeBlocks: React.FC<GenerativeBlocksProps> = ({
           </div>
         </div>
 
-        <div className="space-y-4 p-3.5 sm:space-y-5 sm:p-5">
-          {/* Summary */}
-          <p className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[12.5px] leading-[1.68] text-[var(--text-2)] sm:px-4 sm:py-3 sm:text-xs sm:leading-relaxed">
-            {t.resume.summary}
-          </p>
-
-          {/* Education & Honors */}
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <GraduationCap className="h-3.5 w-3.5 text-[var(--text)]" />
-                <span className="text-xs font-semibold text-[var(--text)]">
-                  {RESUME.education.school}
-                </span>
-                <span className="text-xs text-[var(--text-2)]">{RESUME.education.major}</span>
-              </div>
-              <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
-                {RESUME.education.period}
-              </span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {RESUME.education.honors.map((honor) => (
-                <span
-                  key={honor}
-                  className="rounded-md border border-[var(--border)] bg-[var(--surface-solid)] px-2 py-0.5 text-[10.5px] text-[var(--text-2)]"
-                >
-                  {honor}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Skills Matrix */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {RESUME.focusAreas.map((area) => (
+        {/* Scrollbar-Free Full Real PDF A4 Paper Sheets (Crisp Retina Render, 100% Mobile & Desktop Compatible) */}
+        <div className="bg-[var(--bg)]/65 p-3 sm:p-4">
+          <div
+            className={`grid gap-3 ${
+              resumeLayout === 'spread' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
+            {pdfPages.map((src, idx) => (
               <div
-                key={area.group}
-                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
+                key={src}
+                onClick={() =>
+                  setResumeLayout((prev) => (prev === 'spread' ? 'single' : 'spread'))
+                }
+                title={
+                  resumeLayout === 'spread'
+                    ? lang === 'zh'
+                      ? '点击放大阅读'
+                      : 'Click to enlarge'
+                    : lang === 'zh'
+                      ? '点击切回双页全览'
+                      : 'Click for 2-page overview'
+                }
+                className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-[var(--border)] bg-white shadow-[0_10px_30px_-14px_rgba(0,0,0,0.22)] transition-transform duration-200 hover:border-[var(--border-strong)]"
               >
-                <div className="font-mono-ui text-[10.5px] font-semibold text-[var(--text)]">
-                  {area.group}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {area.items.map((item) => (
-                    <span
-                      key={item}
-                      className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-2)]"
-                    >
-                      {item}
-                    </span>
-                  ))}
-                </div>
+                <img
+                  src={src}
+                  alt={`${RESUME.name} - Page ${idx + 1}`}
+                  loading="eager"
+                  className="block h-auto w-full select-none"
+                />
+                <span className="font-mono-ui pointer-events-none absolute bottom-2 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[9.5px] text-white opacity-75 backdrop-blur-xs transition-opacity group-hover:opacity-100">
+                  <span>0{idx + 1} / 0{pdfPages.length}</span>
+                  <Maximize2 className="h-2.5 w-2.5" />
+                </span>
               </div>
             ))}
           </div>
 
-          {/* 3-Company Internship Timeline */}
-          <div>
-            <div className="font-mono-ui mb-2.5 flex items-center gap-1.5 text-[10.5px] tracking-wider text-[var(--text-3)]">
-              <Briefcase className="h-3 w-3" />
-              <span>{t.resume.internshipsTitle}</span>
-            </div>
-            <div className="space-y-2.5">
-              {RESUME.internships.map((intern) => (
-                <div
-                  key={`${intern.company}-${intern.period}`}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-2.5">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-xs font-semibold text-[var(--text)]">
-                        {intern.company}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-2)]">{intern.role}</span>
-                    </div>
-                    <span className="font-mono-ui text-[10.5px] text-[var(--text-3)]">
-                      {intern.period}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 space-y-3">
-                    {intern.projects.map((proj) => (
-                      <div key={proj.name}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-[var(--text)]">
-                            {proj.name}
-                          </span>
-                          {proj.url && (
-                            <button
-                              type="button"
-                              onClick={() => onPreviewUrl?.(proj.name, proj.url)}
-                              className="font-mono-ui inline-flex cursor-pointer items-center gap-0.5 text-[10.5px] text-[var(--text-3)] hover:text-[var(--text)]"
-                            >
-                              {t.resume.preview}
-                              <ArrowUpRight className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                        <ul className="mt-1.5 space-y-1">
-                          {proj.bullets.map((b) => (
-                            <li
-                              key={b}
-                              className="flex items-start gap-2 text-[12.5px] leading-[1.65] text-[var(--text-2)] sm:text-[11.5px] sm:leading-relaxed"
-                            >
-                              <span className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-[var(--text-3)] sm:mt-[6px]" />
-                              <span>{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Flagship Projects */}
-          <div>
-            <div className="font-mono-ui mb-2.5 text-[10.5px] tracking-wider text-[var(--text-3)]">
-              {t.resume.selectedProjects}
-            </div>
-            <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
-              {RESUME.highlights.map((h) => (
-                <button
-                  key={h.name}
-                  type="button"
-                  onClick={() => onPreviewUrl?.(h.name, h.url)}
-                  className="group flex w-full cursor-pointer items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-[var(--text)]">{h.name}</span>
-                      <span className="font-mono-ui text-[10px] text-[var(--text-3)]">
-                        {h.role}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
-                      {h.detail}
-                    </p>
-                  </div>
-                  <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-3)] transition group-hover:text-[var(--text)]" />
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Contact Strip */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
+          <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
             <button
               type="button"
               onClick={copyEmail}

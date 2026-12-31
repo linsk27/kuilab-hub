@@ -21,9 +21,17 @@ interface ChatWorkspaceProps {
 }
 
 function renderInline(text: string): React.ReactNode {
-  // Parse [label](https://...), **bold**, and `inline code` cleanly
-  const parts = text.split(/(\[[^\]]+\]\(https?:\/\/[^)]+\)|\*\*[^*]+\*\*|`[^`]+`)/g);
+  // Parse [label](https://...), dummy [label](#), **bold**, and `inline code` cleanly
+  const parts = text.split(/(\[[^\]]+\]\((?:https?:\/\/[^)]+|#)\)|\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
+    const dummyMatch = part.match(/^\[([^\]]+)\]\(#\)$/);
+    if (dummyMatch) {
+      return (
+        <strong key={i} className="font-semibold text-[var(--text)]">
+          {dummyMatch[1]}
+        </strong>
+      );
+    }
     const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
     if (linkMatch) {
       return (

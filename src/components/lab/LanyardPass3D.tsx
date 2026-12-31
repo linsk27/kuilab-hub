@@ -151,6 +151,9 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
     };
 
     const onWindowUp = () => {
+      if (dragRef.current.active) {
+        sfx.foleyLanyardClink(0.72);
+      }
       dragRef.current.active = false;
     };
 
@@ -378,7 +381,7 @@ export const LanyardPass3D: React.FC<LanyardPass3DProps> = ({ lang }) => {
                 };
               }}
               onDoubleClick={() => {
-                sfx.tick(720, 0.028);
+                sfx.foleyLanyardClink(0.95);
                 setFlipped((f) => !f);
               }}
               style={{

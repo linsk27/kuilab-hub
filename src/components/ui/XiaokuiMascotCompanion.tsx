@@ -1,9 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
-import type { LangCode } from '../../types/kui';
+import type { LangCode, ThemeMode } from '../../types/kui';
 import { sfx } from '../../utils/sfx';
-import type { Xiaokui3DAction, Xiaokui3DPose } from './Xiaokui3DModel';
+import type { Xiaokui3DAction, Xiaokui3DPose, XiaokuiHitZone } from './Xiaokui3DModel';
 
 const Xiaokui3DModel = lazy(() =>
   import('./Xiaokui3DModel').then((m) => ({ default: m.Xiaokui3DModel }))
@@ -11,8 +10,10 @@ const Xiaokui3DModel = lazy(() =>
 
 interface XiaokuiMascotCompanionProps {
   lang: LangCode;
+  theme: ThemeMode;
   isTyping: boolean;
   isFocused: boolean;
+  typingPulse: number;
   onQuickChat: (prompt: string) => void;
 }
 
@@ -20,77 +21,143 @@ const COPY: Record<
   LangCode,
   {
     quips: Record<Xiaokui3DAction, string>;
+    cursorLabels: Record<XiaokuiHitZone, string>;
     ariaLabel: string;
   }
 > = {
   zh: {
     quips: {
       idle: '坐在这里等你提问中～',
+      headpat: '唔…被摸头了！好舒服，小葵能量瞬间满格～✨',
+      wave: '哈喽！我是小葵，关于林达的项目、简历或技术栈直接问我哦 👋',
+      tickle: '呀！别戳小葵小脚啦，会痒得从输入框滑下去的～😆',
+      twirl: '华丽 360° 转身亮相！也可以直接按住拖我任意角度看哦 ✨',
       talkCall: '喂喂～接通 KuiLab 专线啦！想看林达的简历还是项目直接打字问我 ✨',
       talkGossip: '嗯哼？刚跟林达通完电话，他说 Work 和 Play 里藏了不少好玩的彩蛋哦～',
       sitBack: '挂掉电话乖乖坐回输入框啦，随时待命～',
     },
-    ariaLabel: '和 3D 骨骼动画小葵互动（点击切接电话/坐姿，拖拽 360° 旋转）',
+    cursorLabels: {
+      head: 'PAT · 摸头',
+      body: '3D · 互动',
+      feet: 'TICKLE · 戳脚',
+    },
+    ariaLabel: '和 3D 骨骼小葵互动（摸头、点身子招手/接电话、戳脚、双击转圈、拖拽 360°）',
   },
   en: {
     quips: {
       idle: 'Sitting right here waiting for you~',
+      headpat: 'Mmm~ headpats! Kui-chan energy instantly 100% charged ✨',
+      wave: 'Hi there! I’m Kui-chan — ask me anything about Linda or KuiLab below 👋',
+      tickle: 'Eek! Don’t tickle my boots, I’ll wiggle right off the bar~ 😆',
+      twirl: '360° spin showcase! Drag me anytime to inspect every angle ✨',
       talkCall: 'Hello~ KuiLab hotline! Ask anything about Linda’s projects or resume below ✨',
       talkGossip: 'Just got off the phone with Linda — check out Play → Fluid GL for live shaders~',
       sitBack: 'Hanging up and sitting right back on the bar~',
     },
-    ariaLabel: 'Interact with 3D rigged Kui-chan (click to toggle animations, drag 360°)',
+    cursorLabels: {
+      head: 'PAT · HEAD',
+      body: '3D · WAVE',
+      feet: 'TICKLE',
+    },
+    ariaLabel: 'Interact with 3D rigged Kui-chan (headpat, wave/phone, tickle feet, double-click spin)',
   },
   ja: {
     quips: {
       idle: 'ここで座って待ってるよ～',
+      headpat: 'わぁ…なでなで嬉しい！小葵のエネルギー満タンになったよ～✨',
+      wave: 'やっほー！小葵だよ、林達の作品や履歴書のこと何でも聞いてね 👋',
+      tickle: 'きゃっ！靴をくすぐらないで～入力バーから落ちちゃうよ！😆',
+      twirl: 'くるっと 360° ターン！ドラッグでも自由に回せるよ ✨',
       talkCall: 'もしもし～KuiLabホットラインだよ！林達の作品や履歴書のこと何でも聞いてね ✨',
       talkGossip: '今、林達と電話してたの！Play の流体シェーダーもぜひ試してみて～',
       sitBack: '電話を切って入力バーに戻って座るね～',
     },
-    ariaLabel: '3D 小葵と遊ぶ（クリックでアニメ切替・ドラッグで 360° 回転）',
+    cursorLabels: {
+      head: 'PAT · なでなで',
+      body: '3D · あいさつ',
+      feet: 'くすぐり',
+    },
+    ariaLabel: '3D 小葵と遊ぶ（なでなで・手を振る/通話・くすぐり・ダブルクリック回転）',
   },
   fr: {
     quips: {
       idle: 'Assise ici à attendre tes questions~',
+      headpat: 'Mmm~ merci pour les caresses ! Énergie de Kui-chan à 100 % ✨',
+      wave: 'Coucou ! Je suis Kui-chan — pose-moi toutes tes questions sur Linda 👋',
+      tickle: 'Hihi ! Chatouille pas mes bottes, je vais glisser de la barre~ 😆',
+      twirl: 'Tour à 360° ! Tu peux aussi me faire pivoter librement ✨',
       talkCall: 'Allô~ Ligne directe KuiLab ! Demande-moi tout sur les projets ou le CV de Linda ✨',
       talkGossip: 'Je viens d’appeler Linda — va jeter un œil à Play → Fluide GL !',
       sitBack: 'Je raccroche et je me rassieds sagement sur la barre~',
     },
-    ariaLabel: 'Interagir avec Kui-chan 3D (cliquer pour animer, glisser à 360°)',
+    cursorLabels: {
+      head: 'PAT · TÊTE',
+      body: '3D · COUCOU',
+      feet: 'CHATOUILLE',
+    },
+    ariaLabel: 'Interagir avec Kui-chan 3D (caresser la tête, saluer/téléphoner, chatouiller, double-clic)',
   },
 };
 
-const BURST_ANGLES = [
-  { x: -38, y: -32, s: 1.0 },
-  { x: 38, y: -36, s: 0.9 },
-  { x: -46, y: -4, s: 0.78 },
-  { x: 46, y: -6, s: 0.85 },
-  { x: -18, y: -50, s: 0.82 },
-  { x: 20, y: -48, s: 0.92 },
-];
+function getTimePeriod(): 'morning' | 'day' | 'evening' | 'night' {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return 'morning';
+  if (h >= 11 && h < 18) return 'day';
+  if (h >= 18 && h < 22) return 'evening';
+  return 'night';
+}
+
+const TIME_GREETINGS: Record<LangCode, Record<'morning' | 'day' | 'evening' | 'night', string>> = {
+  zh: {
+    morning: '早安！新的一天灵感已就绪，想先看看林达的新作品吗？☀️',
+    day: '哈喽！我是小葵，关于林达的项目、简历或技术栈直接问我哦 👋',
+    evening: '傍晚好～忙了一天，要不要顺便去 Play 玩局流体着色器放松下？🌇',
+    night: '夜深啦，还在写代码吗？小葵点亮小台灯陪你一起守夜哦 🌙',
+  },
+  en: {
+    morning: 'Good morning! Fresh ideas are warmed up — ask me anything about KuiLab ☀️',
+    day: 'Hi there! I’m Kui-chan — ask me anything about Linda or KuiLab below 👋',
+    evening: 'Good evening~ Unwind with the Fluid GL lab or ask about Linda’s projects 🌇',
+    night: 'Late-night coding session? Kui-chan is keeping the desk lamp warm for you 🌙',
+  },
+  ja: {
+    morning: 'おはよう！今日もいいアイデアが出そう、何でも聞いてね ☀️',
+    day: 'やっほー！小葵だよ、林達の作品や履歴書のこと何でも聞いてね 👋',
+    evening: 'こんばんは～一日の終わりに Play の流体シェーダーで遊んでく？🌇',
+    night: '夜更かしコーディング中？小葵もそばで見守ってるよ 🌙',
+  },
+  fr: {
+    morning: 'Bonjour ! Les idées sont prêtes — demande-moi tout sur KuiLab ☀️',
+    day: 'Coucou ! Je suis Kui-chan — pose-moi toutes tes questions sur Linda 👋',
+    evening: 'Bonsoir~ Détends-toi avec Play → Fluide GL ou explore nos projets 🌇',
+    night: 'Session de code nocturne ? Kui-chan veille avec toi sous la lampe 🌙',
+  },
+};
 
 /**
- * Real Skeletal-Rigged 3D Xiaokui perched right on the Hero command bar.
- * - Defaults to smooth Mixamo `sitting` idle animation with live head-bone cursor tracking.
- * - Clicking smoothly crossfades into Mixamo `Talking On Phone` with a 3s auto-fading whisper bubble,
- *   then returns to `sitting` after 8.5s (or immediately if clicked again).
+ * Interactive 3D Skeletal Xiaokui perched right on the Hero command bar.
+ * - Multi-zone 3D raycast interaction: headpat (click/rub), wave / phone call (torso),
+ *   playful foot tickle (feet), double-click 360° twirl, day-night greetings,
+ *   procedural Foley audio, and remote `kui:mascot-cmd` geek terminal commands.
  */
 export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
   lang,
+  theme,
   isTyping,
   isFocused,
+  typingPulse,
 }) => {
   const pack = COPY[lang];
   const [pose, setPose] = useState<Xiaokui3DPose>('sit');
   const [action, setAction] = useState<Xiaokui3DAction>('idle');
   const [actionTick, setActionTick] = useState(0);
   const [bubbleText, setBubbleText] = useState('');
+  const [hoverZone, setHoverZone] = useState<XiaokuiHitZone | null>(null);
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
 
-  const talkCountRef = useRef(0);
+  const bodyCycleRef = useRef(0);
   const bubbleTimerRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
 
@@ -104,41 +171,95 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
     };
   }, []);
 
-  const handleModelClick = () => {
+  const showBubble = (text: string, ms: number) => {
+    setBubbleText(text);
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+    bubbleTimerRef.current = window.setTimeout(() => setBubbleText(''), ms);
+  };
+
+  const handleZoneInteract = (zone: XiaokuiHitZone, kind: 'click' | 'dblclick' | 'rub') => {
     if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current);
 
-    if (pose === 'sit') {
-      const nextAction: Xiaokui3DAction =
-        talkCountRef.current % 2 === 0 ? 'talkCall' : 'talkGossip';
-      talkCountRef.current += 1;
-
-      sfx.tick(860, 0.026);
-      setPose('talk');
-      setAction(nextAction);
+    if (kind === 'dblclick') {
+      sfx.foleyTwirl();
+      setAction('twirl');
       setActionTick((n) => n + 1);
-      setBubbleText(pack.quips[nextAction]);
+      showBubble(pack.quips.twirl, 2600);
+      return;
+    }
 
-      bubbleTimerRef.current = window.setTimeout(() => {
-        setBubbleText('');
-      }, 3200);
+    if (zone === 'head' || kind === 'rub') {
+      sfx.foleyHeadpat();
+      setPose('sit');
+      setAction('headpat');
+      setActionTick((n) => n + 1);
+      showBubble(pack.quips.headpat, 2800);
+      resetTimerRef.current = window.setTimeout(() => setAction('idle'), 2600);
+      return;
+    }
 
-      resetTimerRef.current = window.setTimeout(() => {
-        setPose('sit');
-        setAction('idle');
-      }, 8500);
-    } else {
+    if (zone === 'feet') {
+      sfx.foleyTickle();
+      setPose('sit');
+      setAction('tickle');
+      setActionTick((n) => n + 1);
+      showBubble(pack.quips.tickle, 2600);
+      resetTimerRef.current = window.setTimeout(() => setAction('idle'), 2000);
+      return;
+    }
+
+    // Body zone: if currently standing on phone, sit back; otherwise alternate seated wave & phone call!
+    if (pose === 'talk') {
       sfx.tick(720, 0.024);
       setPose('sit');
       setAction('sitBack');
       setActionTick((n) => n + 1);
-      setBubbleText(pack.quips.sitBack);
+      showBubble(pack.quips.sitBack, 2200);
+      resetTimerRef.current = window.setTimeout(() => setAction('idle'), 2200);
+      return;
+    }
 
-      bubbleTimerRef.current = window.setTimeout(() => {
-        setBubbleText('');
-      }, 2200);
+    const step = bodyCycleRef.current % 3;
+    bodyCycleRef.current += 1;
+
+    if (step === 0) {
+      sfx.foleyWave();
+      setPose('sit');
+      setAction('wave');
+      setActionTick((n) => n + 1);
+      showBubble(TIME_GREETINGS[lang][getTimePeriod()], 3100);
+      resetTimerRef.current = window.setTimeout(() => setAction('idle'), 2800);
+    } else {
+      const nextTalk: Xiaokui3DAction = step === 1 ? 'talkCall' : 'talkGossip';
+      sfx.tick(880, 0.026);
+      setPose('talk');
+      setAction(nextTalk);
+      setActionTick((n) => n + 1);
+      showBubble(pack.quips[nextTalk], 3200);
+      resetTimerRef.current = window.setTimeout(() => {
+        setPose('sit');
+        setAction('idle');
+      }, 8500);
     }
   };
+
+  // Remote geek-shell control listener (`pat` / `wave` / `twirl` / `tickle`)
+  const interactRef = useRef(handleZoneInteract);
+  interactRef.current = handleZoneInteract;
+
+  useEffect(() => {
+    const onMascotCmd = (e: Event) => {
+      const cmd = (e as CustomEvent<string>).detail;
+      if (cmd === 'pat') interactRef.current('head', 'click');
+      else if (cmd === 'wave') {
+        bodyCycleRef.current = 0;
+        interactRef.current('body', 'click');
+      } else if (cmd === 'twirl') interactRef.current('body', 'dblclick');
+      else if (cmd === 'tickle') interactRef.current('feet', 'click');
+    };
+    window.addEventListener('kui:mascot-cmd', onMascotCmd);
+    return () => window.removeEventListener('kui:mascot-cmd', onMascotCmd);
+  }, []);
 
   const attentive = isFocused || isTyping;
   const w = isMobile ? 120 : 148;
@@ -149,6 +270,8 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
     pose === 'sit'
       ? 'bottom-[calc(100%-62px)] right-[38px] sm:bottom-[calc(100%-78px)] sm:right-[42px]'
       : 'bottom-[calc(100%-16px)] right-[38px] sm:bottom-[calc(100%-20px)] sm:right-[42px]';
+
+  const cursorLabel = hoverZone ? pack.cursorLabels[hoverZone] : pack.cursorLabels.body;
 
   return (
     <div
@@ -173,32 +296,9 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
       {/* Interactive Rigged 3D Xiaokui */}
       <div
         className="pointer-events-auto relative"
-        data-cursor="3D · POKE"
+        data-cursor={cursorLabel}
         aria-label={pack.ariaLabel}
       >
-        {/* Radial Golden Starlight Burst on Click */}
-        <AnimatePresence>
-          {actionTick > 0 && (
-            <div
-              key={`burst-${actionTick}`}
-              aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 z-30"
-            >
-              {BURST_ANGLES.map((p, idx) => (
-                <motion.span
-                  key={idx}
-                  initial={{ x: 0, y: 0, opacity: 1, scale: 0.4 }}
-                  animate={{ x: p.x, y: p.y, opacity: 0, scale: p.s * 1.15 }}
-                  transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute text-amber-400"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                </motion.span>
-              ))}
-            </div>
-          )}
-        </AnimatePresence>
-
         <Suspense
           fallback={
             <div style={{ width: `${w}px`, height: `${h}px` }} aria-hidden="true" />
@@ -208,10 +308,13 @@ export const XiaokuiMascotCompanion: React.FC<XiaokuiMascotCompanionProps> = ({
             pose={pose}
             action={action}
             actionTick={actionTick}
+            typingPulse={typingPulse}
+            theme={theme}
             width={w}
             height={h}
             attentive={attentive}
-            onClickModel={handleModelClick}
+            onZoneInteract={handleZoneInteract}
+            onHoverZone={setHoverZone}
           />
         </Suspense>
       </div>

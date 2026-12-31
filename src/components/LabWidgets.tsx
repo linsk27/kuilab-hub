@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Disc3, Pause, Play } from 'lucide-react';
+import { ArrowUpRight, Box, Disc3, Grid2x2, Pause, Play } from 'lucide-react';
+import { LAB_FEATURES } from '../config/labFeatures';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LangCode } from '../types/kui';
 import { sfx } from '../utils/sfx';
 import { SlidingNumber } from './ui/SlidingNumber';
+
+const GithubSkyline3D = lazy(() =>
+  import('./lab/GithubSkyline3D').then((m) => ({ default: m.GithubSkyline3D }))
+);
 
 /* ------------------------------------------------------------------
  * 1. Monochrome GitHub Contribution Heatmap & Language Telemetry
@@ -40,6 +45,9 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
 }) => {
   const t = TRANSLATIONS[lang].workTabs;
   const [data, setData] = useState<GithubTelemetryData | null>(null);
+  const [chartMode, setChartMode] = useState<'3d' | '2d'>(
+    LAB_FEATURES.GITHUB_SKYLINE_3D ? '3d' : '2d'
+  );
 
   useEffect(() => {
     let active = true;
@@ -74,31 +82,80 @@ export const GithubTelemetryWidget: React.FC<{ showRepos?: boolean; lang?: LangC
           </span>
         </div>
 
-        <a
-          href={`https://github.com/${data.username}`}
-          target="_blank"
-          rel="noreferrer"
-          className="font-mono-ui inline-flex items-center gap-1 text-[11px] text-[var(--text-2)] hover:text-[var(--text)]"
-        >
-          GitHub
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </a>
-      </div>
-
-      {/* Monochrome 52-week Activity Heatmap */}
-      <div className="overflow-x-auto pb-1">
-        <div className="grid w-full grid-flow-col grid-rows-7 gap-[3px]">
-          {data.weeks.map((week, wIdx) =>
-            week.map((lvl, dIdx) => (
-              <span
-                key={`${wIdx}-${dIdx}`}
-                className="block aspect-square w-full min-w-[9px] rounded-[2px] bg-[var(--text)] transition-transform hover:scale-125"
-                style={{ opacity: HEATMAP_OPACITY[lvl] ?? 0.08 }}
-              />
-            ))
+        <div className="flex items-center gap-2.5">
+          {LAB_FEATURES.GITHUB_SKYLINE_3D && (
+            <div className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--bg)]/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.tick(740, 0.02);
+                  setChartMode('3d');
+                }}
+                className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] transition ${
+                  chartMode === '3d'
+                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Box className="h-2.5 w-2.5" />
+                3D
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.tick(680, 0.02);
+                  setChartMode('2d');
+                }}
+                className={`font-mono-ui inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] transition ${
+                  chartMode === '2d'
+                    ? 'bg-[var(--invert-bg)] text-[var(--invert-text)]'
+                    : 'text-[var(--text-3)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Grid2x2 className="h-2.5 w-2.5" />
+                2D
+              </button>
+            </div>
           )}
+
+          <a
+            href={`https://github.com/${data.username}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono-ui inline-flex items-center gap-1 text-[11px] text-[var(--text-2)] hover:text-[var(--text)]"
+          >
+            GitHub
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
         </div>
       </div>
+
+      {/* 3D Architectural Skyline OR 2D Monochrome 52-week Activity Heatmap */}
+      {chartMode === '3d' && LAB_FEATURES.GITHUB_SKYLINE_3D ? (
+        <Suspense
+          fallback={
+            <div className="flex h-[212px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 sm:h-[236px]">
+              <span className="font-mono-ui ai-shimmer text-xs">LOADING 3D SKYLINE…</span>
+            </div>
+          }
+        >
+          <GithubSkyline3D weeks={data.weeks} username={data.username} lang={lang} />
+        </Suspense>
+      ) : (
+        <div className="overflow-x-auto pb-1">
+          <div className="grid w-full grid-flow-col grid-rows-7 gap-[3px]">
+            {data.weeks.map((week, wIdx) =>
+              week.map((lvl, dIdx) => (
+                <span
+                  key={`${wIdx}-${dIdx}`}
+                  className="block aspect-square w-full min-w-[9px] rounded-[2px] bg-[var(--text)] transition-transform hover:scale-125"
+                  style={{ opacity: HEATMAP_OPACITY[lvl] ?? 0.08 }}
+                />
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Monochrome Segmented Language Telemetry Bar */}
       <div className="mt-4">

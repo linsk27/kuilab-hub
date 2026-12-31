@@ -60,8 +60,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
-    onAsk(query.trim());
+    const q = query.trim();
+    if (!q) return;
+    const lower = q.toLowerCase();
+    if (lower === 'pat' || lower === 'wave' || lower === 'twirl' || lower === 'tickle') {
+      onNavigate('home');
+      onClose();
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('kui:mascot-cmd', { detail: lower }));
+      }, 240);
+      return;
+    }
+    if (lower === 'gravity') {
+      onClose();
+      window.dispatchEvent(new CustomEvent('kui:gravity'));
+      return;
+    }
+    if (lower === 'skyline') {
+      onNavigate('projects');
+      onClose();
+      return;
+    }
+    onAsk(q);
     onClose();
   };
 

@@ -630,6 +630,47 @@
   border-radius: 999px;
 }
 
+/* Native View Transitions API: Circular Ripple Theme Toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Geek Shell Easter Egg: Zero-Gravity Anti-Gravity Drift */
+@keyframes kui-zero-g-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  30% {
+    transform: translate3d(5px, -14px, 0) rotate(-1.6deg);
+  }
+  65% {
+    transform: translate3d(-6px, -22px, 0) rotate(1.8deg);
+  }
+}
+
+.kui-zero-g .kui-panel,
+.kui-zero-g form,
+.kui-zero-g button.rounded-full {
+  animation: kui-zero-g-float 2.8s ease-in-out infinite !important;
+  will-change: transform;
+}
+
+.kui-zero-g .kui-panel:nth-child(2n),
+.kui-zero-g button.rounded-full:nth-child(2n) {
+  animation-delay: -0.9s !important;
+  animation-duration: 3.3s !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

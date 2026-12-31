@@ -2,38 +2,67 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { ThemeMode } from '../../types/kui';
 
 export type Xiaokui3DPose = 'sit' | 'talk';
-export type Xiaokui3DAction = 'idle' | 'talkCall' | 'talkGossip' | 'sitBack';
+export type XiaokuiHitZone = 'head' | 'body' | 'feet';
+export type Xiaokui3DAction =
+  | 'idle'
+  | 'headpat'
+  | 'wave'
+  | 'tickle'
+  | 'twirl'
+  | 'talkCall'
+  | 'talkGossip'
+  | 'sitBack';
 
 interface Xiaokui3DModelProps {
   pose?: Xiaokui3DPose;
   action?: Xiaokui3DAction;
   actionTick?: number;
+  typingPulse?: number;
+  theme?: ThemeMode;
   width: number;
   height: number;
   attentive?: boolean;
-  onClickModel?: () => void;
+  onZoneInteract?: (zone: XiaokuiHitZone, kind: 'click' | 'dblclick' | 'rub') => void;
+  onHoverZone?: (zone: XiaokuiHitZone | null) => void;
   className?: string;
 }
 
 const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=4';
 
+interface ParticleSlot {
+  angle: number;
+  radius: number;
+  y: number;
+  speed: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  burstLife: number;
+}
+
 /**
- * Real Skeletal-Rigged Three.js PBR 3D Xiaokui Companion.
- * - Powered by Mixamo 52-bone skeletal rig + `THREE.AnimationMixer` with silky crossfades
- *   between `sitting` (default seated idle) and `talking` (Talking On Phone animated performance).
- * - Additive real `mixamorigHead` bone look-at toward cursor (zero vertex warping, zero tearing).
- * - Full 360° damped drag-to-orbit + 3-point anime studio lighting.
+ * Interactive 3D Skeletal Xiaokui Companion (Three.js PBR + Anime Rim Shader).
+ * - Mixamo 52-bone rig with smooth crossfades between `sitting` & `talking`.
+ * - Layered procedural bone animation: upright anime posture, seated right-arm `wave`,
+ *   happy `headpat` nod, playful `tickle` foot-kick, and real-time keystroke head-bob.
+ * - True 3D Raycast hit zones (`head` / `body` / `feet`), hover head-rub detection,
+ *   double-click 360° inertial twirl, theme-adaptive studio lighting + Fresnel rim glow,
+ *   and depth-occluded 3D floating/bursting starlight motes.
  */
 export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
   pose = 'sit',
   action = 'idle',
   actionTick = 0,
+  typingPulse = 0,
+  theme = 'light',
   width,
   height,
   attentive = false,
-  onClickModel,
+  onZoneInteract,
+  onHoverZone,
   className = '',
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -43,14 +72,45 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     pose,
     action,
     actionTick,
+    typingPulse,
+    theme,
     attentive,
-    onClickModel,
+    onZoneInteract,
+    onHoverZone,
+    gestureStart: 0,
+    lastTypingPulse: 0,
+    typingBob: 0,
+    twirlRemaining: 0,
+    burstReq: 0,
+    burstOriginY: 1.35,
   });
+
   stateRef.current.pose = pose;
-  stateRef.current.action = action;
-  stateRef.current.actionTick = actionTick;
+  stateRef.current.theme = theme;
   stateRef.current.attentive = attentive;
-  stateRef.current.onClickModel = onClickModel;
+  stateRef.current.onZoneInteract = onZoneInteract;
+  stateRef.current.onHoverZone = onHoverZone;
+
+  useEffect(() => {
+    if (actionTick > 0) {
+      stateRef.current.action = action;
+      stateRef.current.actionTick = actionTick;
+      stateRef.current.gestureStart = performance.now();
+      stateRef.current.burstReq += 1;
+      stateRef.current.burstOriginY =
+        action === 'headpat' ? 1.56 : action === 'tickle' ? 0.55 : 1.18;
+      if (action === 'twirl') {
+        stateRef.current.twirlRemaining = Math.PI * 2;
+      }
+    }
+  }, [action, actionTick]);
+
+  useEffect(() => {
+    if (typingPulse > stateRef.current.lastTypingPulse) {
+      stateRef.current.lastTypingPulse = typingPulse;
+      stateRef.current.typingBob = Math.min(1, stateRef.current.typingBob + 0.65);
+    }
+  }, [typingPulse]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -72,7 +132,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = stateRef.current.theme === 'dark' ? 1.06 : 0.98;
     renderer.setClearColor(0x000000, 0);
 
     host.innerHTML = '';
@@ -83,7 +143,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
 
     const scene = new THREE.Scene();
 
-    // Guard PMREM/RoomEnvironment: some mobile WebViews lack HalfFloat HDR render targets
+    // Guard PMREM/RoomEnvironment for mobile WebViews lacking HalfFloat render targets
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTex: THREE.Texture | null = null;
     try {
@@ -96,13 +156,14 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       envTex = null;
     }
 
-    // 85mm-equivalent telephoto portrait lens prevents close-up perspective foreshortening
+    // 85mm-equivalent telephoto portrait lens for crisp anime figurine proportions
     const camera = new THREE.PerspectiveCamera(24, width / Math.max(1, height), 0.1, 40);
     camera.position.set(0, 0.98, 5.15);
     camera.lookAt(0, 0.92, 0);
 
-    // 3-Point Anime Studio Lighting (balanced exposure for crisp white hair & facial details)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xcad3e3, 0.84));
+    // Theme-adaptive 3-point anime figurine lighting rig
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcad3e3, 0.84);
+    scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff8ee, 1.15);
     keyLight.position.set(2.4, 3.6, 3.2);
@@ -116,7 +177,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     rimLight.position.set(-1.2, 2.8, -3.2);
     scene.add(rimLight);
 
-    // Soft radial contact shadow beneath Xiaokui
+    // Soft radial contact shadow (shown when standing/talking, hidden when perched on bar rim)
     const shadowCanvas = document.createElement('canvas');
     shadowCanvas.width = 128;
     shadowCanvas.height = 128;
@@ -134,7 +195,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       map: shadowTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.25,
+      opacity: 0,
     });
     const shadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), shadowMat);
     shadowMesh.rotation.x = -Math.PI / 2;
@@ -144,16 +205,64 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     const pivot = new THREE.Group();
     scene.add(pivot);
 
+    // True 3D depth-occluded floating & bursting starlight motes around Xiaokui
+    const PARTICLE_COUNT = 26;
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = 64;
+    pCanvas.height = 64;
+    const pctx = pCanvas.getContext('2d');
+    if (pctx) {
+      const g = pctx.createRadialGradient(32, 32, 1, 32, 32, 28);
+      g.addColorStop(0, 'rgba(255, 250, 224, 1)');
+      g.addColorStop(0.32, 'rgba(255, 214, 122, 0.85)');
+      g.addColorStop(1, 'rgba(255, 198, 92, 0)');
+      pctx.fillStyle = g;
+      pctx.fillRect(0, 0, 64, 64);
+    }
+    const pTex = new THREE.CanvasTexture(pCanvas);
+    const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+    const pSlots: ParticleSlot[] = Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
+      angle: (i / PARTICLE_COUNT) * Math.PI * 2,
+      radius: 0.42 + (i % 5) * 0.075,
+      y: 0.42 + ((i * 0.37) % 1.28),
+      speed: 0.22 + (i % 4) * 0.08,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      burstLife: 0,
+    }));
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    const pMat = new THREE.PointsMaterial({
+      map: pTex,
+      size: 0.13,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      color: new THREE.Color(0xffd782),
+    });
+    const starfield = new THREE.Points(pGeo, pMat);
+    pivot.add(starfield);
+
+    // Fragment-only Fresnel anime rim uniform shared across skinned mesh materials
+    const rimUniforms = {
+      uRimColor: { value: new THREE.Color(0xffdfb0) },
+      uRimStrength: { value: 0.22 },
+    };
+
     let disposed = false;
     let mixer: THREE.AnimationMixer | null = null;
     let sitAction: THREE.AnimationAction | null = null;
     let talkAction: THREE.AnimationAction | null = null;
     let activeClip: Xiaokui3DPose = stateRef.current.pose;
     let loadedRoot: THREE.Object3D | null = null;
-    let currentYOffset = stateRef.current.pose === 'sit' ? -0.02 : 0.0;
+    let skinnedMeshRef: THREE.Mesh | null = null;
+    let currentYOffset = -0.02;
     let sitBlend = stateRef.current.pose === 'sit' ? 1 : 0;
+    let waveBlend = 0;
 
-    // Real Mixamo bones for cute forward-leaning seated posture, gentle foot-swing & cursor look-at
+    // Real Mixamo bones for layered procedural character life
     const bones: {
       spine: THREE.Object3D | null;
       spine1: THREE.Object3D | null;
@@ -161,6 +270,9 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       head: THREE.Object3D | null;
       leftLeg: THREE.Object3D | null;
       rightLeg: THREE.Object3D | null;
+      rightArm: THREE.Object3D | null;
+      rightForeArm: THREE.Object3D | null;
+      rightHand: THREE.Object3D | null;
     } = {
       spine: null,
       spine1: null,
@@ -168,10 +280,15 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       head: null,
       leftLeg: null,
       rightLeg: null,
+      rightArm: null,
+      rightForeArm: null,
+      rightHand: null,
     };
 
     const tmpQuat = new THREE.Quaternion();
     const tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+    const raycaster = new THREE.Raycaster();
+    const ndcPointer = new THREE.Vector2();
 
     const loader = new GLTFLoader();
     let retryTimer = 0;
@@ -182,15 +299,13 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         (gltf) => {
           if (disposed) return;
           const model = gltf.scene;
-
-          // Model is already 1.70m tall, Y-up, facing +Z. Scale slightly to fill frame cleanly.
           model.scale.setScalar(1.06);
 
           model.traverse((obj) => {
             if ((obj as THREE.SkinnedMesh).isSkinnedMesh || (obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
-              // Critical for animated SkinnedMeshes: prevent frustum culling from stale bind-pose bounds
               mesh.frustumCulled = false;
+              skinnedMeshRef = mesh;
               const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
               for (const m of mats) {
                 const std = m as THREE.MeshStandardMaterial;
@@ -199,6 +314,25 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
                   if (std.roughness !== undefined) {
                     std.roughness = Math.max(0.45, Math.min(0.88, std.roughness));
                   }
+                  // Pure fragment-only anime Fresnel rim highlight (100% skinning-safe!)
+                  std.onBeforeCompile = (shader) => {
+                    shader.uniforms.uRimColor = rimUniforms.uRimColor;
+                    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+                    shader.fragmentShader = shader.fragmentShader
+                      .replace(
+                        '#include <common>',
+                        `#include <common>
+                        uniform vec3 uRimColor;
+                        uniform float uRimStrength;`
+                      )
+                      .replace(
+                        '#include <dithering_fragment>',
+                        `float kuiRim = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), 3.1);
+                        gl_FragColor.rgb += uRimColor * kuiRim * uRimStrength;
+                        #include <dithering_fragment>`
+                      );
+                  };
+                  std.customProgramCacheKey = () => 'xiaokui-anime-rim-v1';
                   std.needsUpdate = true;
                 }
               }
@@ -210,6 +344,9 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
               else if (obj.name === 'mixamorigHead') bones.head = obj;
               else if (obj.name === 'mixamorigLeftLeg') bones.leftLeg = obj;
               else if (obj.name === 'mixamorigRightLeg') bones.rightLeg = obj;
+              else if (obj.name === 'mixamorigRightArm') bones.rightArm = obj;
+              else if (obj.name === 'mixamorigRightForeArm') bones.rightForeArm = obj;
+              else if (obj.name === 'mixamorigRightHand') bones.rightHand = obj;
             }
           });
 
@@ -233,7 +370,6 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
           const initialAction = activeClip === 'talk' ? talkAction || sitAction : sitAction;
           if (initialAction) {
             initialAction.reset().play();
-            // Immediately evaluate pose frame 0 so there is never an A-Pose flash!
             mixer.update(0.016);
           }
 
@@ -255,7 +391,30 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     };
     loadRiggedModel(0);
 
-    // Interactive 360° Drag Orbit + Cursor Look-At
+    // Hit-zone resolver: uses real 3D raycast when available, with normalized vertical fallback
+    const resolveHitZone = (clientX: number, clientY: number): XiaokuiHitZone => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 1 || rect.height <= 1) return 'body';
+
+      const normY = (clientY - rect.top) / rect.height; // 0 = top, 1 = bottom
+      if (skinnedMeshRef) {
+        ndcPointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        ndcPointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(ndcPointer, camera);
+        const hits = raycaster.intersectObject(skinnedMeshRef, false);
+        if (hits.length > 0) {
+          const hitY = hits[0].point.y;
+          if (hitY > 1.24) return 'head';
+          if (hitY < 0.72) return 'feet';
+          return 'body';
+        }
+      }
+      if (normY < 0.42) return 'head';
+      if (normY > 0.68) return 'feet';
+      return 'body';
+    };
+
+    // Interactive 360° Drag Orbit + Head-Rub Gesture + Double-Click Twirl + Cursor Look-At
     let dragActive = false;
     let dragMoved = false;
     let lastClientX = 0;
@@ -265,6 +424,12 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     let velYaw = 0;
     let velPitch = 0;
     let lastInteractTime = 0;
+    let lastClickTime = 0;
+    let lastHoverZone: XiaokuiHitZone | null = null;
+    let headRubAccum = 0;
+    let lastRubX = 0;
+    let lastRubTrigger = 0;
+    let lastHandledBurst = 0;
 
     const targetLook = { x: 0, y: 0 };
     const smoothLook = { x: 0, y: 0 };
@@ -287,6 +452,41 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         const cy = rect.top + rect.height * 0.34;
         targetLook.x = Math.max(-1, Math.min(1, (e.clientX - cx) / 420));
         targetLook.y = Math.max(-1, Math.min(1, (e.clientY - cy) / 320));
+
+        const inside =
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom;
+
+        if (inside && !dragActive) {
+          const z = resolveHitZone(e.clientX, e.clientY);
+          if (z !== lastHoverZone) {
+            lastHoverZone = z;
+            stateRef.current.onHoverZone?.(z);
+          }
+          // Detect gentle head-rubbing gesture (moving back and forth over her head!)
+          if (z === 'head') {
+            if (lastRubX !== 0) {
+              headRubAccum += Math.abs(e.clientX - lastRubX);
+            }
+            lastRubX = e.clientX;
+            const now = performance.now();
+            if (headRubAccum > 85 && now - lastRubTrigger > 2600) {
+              headRubAccum = 0;
+              lastRubTrigger = now;
+              stateRef.current.onZoneInteract?.('head', 'rub');
+            }
+          } else {
+            headRubAccum *= 0.8;
+            lastRubX = 0;
+          }
+        } else if (!inside && lastHoverZone !== null) {
+          lastHoverZone = null;
+          headRubAccum = 0;
+          lastRubX = 0;
+          stateRef.current.onHoverZone?.(null);
+        }
       }
 
       if (!dragActive) return;
@@ -296,7 +496,7 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       lastClientX = e.clientX;
       lastClientY = e.clientY;
 
-      velYaw = dx * 0.016;
+      velYaw = dx * 0.017;
       velPitch = dy * 0.008;
       userYaw += velYaw;
       userPitch = Math.max(-0.36, Math.min(0.42, userPitch + velPitch));
@@ -312,7 +512,15 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         // ignore
       }
       if (!dragMoved) {
-        stateRef.current.onClickModel?.();
+        const now = performance.now();
+        const zone = resolveHitZone(e.clientX, e.clientY);
+        if (now - lastClickTime < 310) {
+          lastClickTime = 0;
+          stateRef.current.onZoneInteract?.(zone, 'dblclick');
+        } else {
+          lastClickTime = now;
+          stateRef.current.onZoneInteract?.(zone, 'click');
+        }
       }
     };
 
@@ -338,7 +546,44 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       if (document.hidden) return;
 
       const curPose = stateRef.current.pose;
+      const curAction = stateRef.current.action;
       const isAtt = stateRef.current.attentive;
+      const isDark = stateRef.current.theme === 'dark';
+      const gestureElapsed = (now - stateRef.current.gestureStart) / 1000;
+
+      // Smoothly adapt studio lighting & Fresnel rim glow to Light/Dark theme + visitor local time-of-day
+      const hour = new Date().getHours();
+      const isLateNight = hour >= 22 || hour < 5;
+      const isSunset = hour >= 17 && hour < 22;
+      const isMorning = hour >= 5 && hour < 10;
+
+      renderer.toneMappingExposure +=
+        ((isDark ? 1.08 : 0.98) - renderer.toneMappingExposure) * Math.min(1, dt * 5);
+      rimLight.intensity +=
+        ((isDark ? 1.65 : isSunset ? 1.18 : 0.96) - rimLight.intensity) * Math.min(1, dt * 5);
+      fillLight.intensity += ((isDark ? 0.78 : 0.56) - fillLight.intensity) * Math.min(1, dt * 5);
+      hemiLight.intensity += ((isDark ? 0.92 : 0.84) - hemiLight.intensity) * Math.min(1, dt * 5);
+      keyLight.color.lerp(
+        isLateNight
+          ? new THREE.Color(0xffe7c4) // Cozy warm desk-lamp glow late at night
+          : isSunset
+            ? new THREE.Color(0xffeed6)
+            : isMorning
+              ? new THREE.Color(0xfffaf0)
+              : new THREE.Color(0xfff8ee),
+        Math.min(1, dt * 3)
+      );
+      rimUniforms.uRimStrength.value +=
+        ((isDark ? 0.42 : isLateNight ? 0.24 : 0.16) - rimUniforms.uRimStrength.value) *
+        Math.min(1, dt * 5);
+      rimUniforms.uRimColor.value.lerp(
+        isDark || isLateNight
+          ? new THREE.Color(0xffd584)
+          : isSunset
+            ? new THREE.Color(0xffc994)
+            : new THREE.Color(0xfff1d6),
+        Math.min(1, dt * 5)
+      );
 
       // Silky real-time skeletal crossfade between Sitting and Talking On Phone
       if (mixer && sitAction && talkAction && curPose !== activeClip) {
@@ -359,61 +604,119 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       const t = now * 0.001;
       smoothLook.x += (targetLook.x - smoothLook.x) * Math.min(1, dt * 6.5);
       smoothLook.y += (targetLook.y - smoothLook.y) * Math.min(1, dt * 6.5);
+      stateRef.current.typingBob *= Math.pow(0.84, dt * 60);
 
       const targetSitBlend = curPose === 'sit' ? 1 : 0;
       sitBlend += (targetSitBlend - sitBlend) * Math.min(1, dt * 4.5);
 
-      // Counteract Mixamo Sitting.fbx's built-in ~31° slouch to restore graceful upright anime posture
-      // with only a subtle cute forward tilt + gentle dangling foot swing (real skeletal bones!)
+      const waveActive = curPose === 'sit' && curAction === 'wave' && gestureElapsed < 2.6;
+      const headpatActive = curPose === 'sit' && curAction === 'headpat' && gestureElapsed < 2.4;
+      const tickleActive = curPose === 'sit' && curAction === 'tickle' && gestureElapsed < 1.8;
+
+      waveBlend += ((waveActive ? 1 : 0) - waveBlend) * Math.min(1, dt * 6.5);
+      const headpatEnv = headpatActive
+        ? Math.sin(Math.min(1, gestureElapsed / 2.4) * Math.PI)
+        : 0;
+      const tickleEnv = tickleActive
+        ? Math.sin(Math.min(1, gestureElapsed / 1.8) * Math.PI)
+        : 0;
+
+      // Counteract Mixamo Sitting.fbx's built-in ~31° slouch + layer real skeletal gestures
       if (sitBlend > 0.005) {
-        const attLean = isAtt ? 0.04 : 0;
+        const attLean = isAtt ? 0.045 : 0;
+        const typeNod = stateRef.current.typingBob * 0.05;
         const breathe = Math.sin(t * 2.1) * 0.012;
 
         if (bones.spine) {
-          tmpEuler.set((-0.14 + attLean + breathe) * sitBlend, 0, 0);
+          tmpEuler.set(
+            (-0.14 + attLean + breathe - tickleEnv * 0.07) * sitBlend,
+            0,
+            Math.sin(t * 6.0) * 0.03 * headpatEnv * sitBlend
+          );
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine.quaternion.multiply(tmpQuat);
         }
         if (bones.spine1) {
-          tmpEuler.set((-0.10 + attLean * 0.6 + breathe * 0.8) * sitBlend, 0, 0);
+          tmpEuler.set(
+            (-0.10 + attLean * 0.6 + breathe * 0.8 + headpatEnv * 0.04) * sitBlend,
+            0,
+            0
+          );
           tmpQuat.setFromEuler(tmpEuler);
           bones.spine1.quaternion.multiply(tmpQuat);
         }
         if (bones.neck) {
-          tmpEuler.set(0.08 * sitBlend, 0, 0);
+          tmpEuler.set((0.08 + typeNod * 0.5) * sitBlend, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.neck.quaternion.multiply(tmpQuat);
         }
         if (bones.head) {
-          const cuteTilt = (0.045 + Math.sin(t * 1.15) * 0.025) * sitBlend;
-          tmpEuler.set(0.11 * sitBlend, 0, cuteTilt);
+          const patNod = Math.sin(gestureElapsed * 8.5) * 0.09 * headpatEnv;
+          const patTilt = Math.cos(gestureElapsed * 4.5) * 0.14 * headpatEnv;
+          const cuteTilt = (0.045 + Math.sin(t * 1.15) * 0.025) * sitBlend + patTilt;
+          tmpEuler.set(
+            (0.11 + typeNod + patNod - tickleEnv * 0.08) * sitBlend,
+            waveBlend * 0.12,
+            cuteTilt
+          );
           tmpQuat.setFromEuler(tmpEuler);
           bones.head.quaternion.multiply(tmpQuat);
         }
-        // Subtle playful alternating foot-swing while dangling over the input bar
-        const swing = Math.sin(t * 2.2) * 0.075 * sitBlend;
+
+        // Playful alternating foot-swing (speeds up happily on headpat, tickle-kicks on foot poke, taps on typing!)
+        const swingFreq = headpatEnv > 0.1 ? 5.6 : tickleEnv > 0.1 ? 10.5 : 2.2;
+        const swingAmp =
+          0.075 + headpatEnv * 0.14 + tickleEnv * 0.24 + stateRef.current.typingBob * 0.09;
+        const swing = Math.sin(t * swingFreq) * swingAmp * sitBlend;
         if (bones.leftLeg) {
           tmpEuler.set(swing, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.leftLeg.quaternion.multiply(tmpQuat);
         }
         if (bones.rightLeg) {
-          tmpEuler.set(-swing * 0.85, 0, 0);
+          tmpEuler.set(-swing * 0.88, 0, 0);
           tmpQuat.setFromEuler(tmpEuler);
           bones.rightLeg.quaternion.multiply(tmpQuat);
         }
+
+        // Procedural real-skeletal Right-Arm Cheerful Wave from seated pose!
+        if (waveBlend > 0.01) {
+          const waveOsc = Math.sin(gestureElapsed * 10.5) * 0.26 * waveBlend;
+          if (bones.rightArm) {
+            tmpEuler.set(-0.78 * waveBlend, -0.18 * waveBlend, -0.52 * waveBlend);
+            tmpQuat.setFromEuler(tmpEuler);
+            bones.rightArm.quaternion.multiply(tmpQuat);
+          }
+          if (bones.rightForeArm) {
+            tmpEuler.set(-0.18 * waveBlend, 0.15 * waveBlend, -0.95 * waveBlend + waveOsc);
+            tmpQuat.setFromEuler(tmpEuler);
+            bones.rightForeArm.quaternion.multiply(tmpQuat);
+          }
+          if (bones.rightHand) {
+            tmpEuler.set(0.32 * waveBlend, 0, waveOsc * 0.55);
+            tmpQuat.setFromEuler(tmpEuler);
+            bones.rightHand.quaternion.multiply(tmpQuat);
+          }
+        }
       }
 
-      // Real skeletal head-bone cursor tracking (additive on top of animation, zero distortion)
+      // Real skeletal head-bone cursor tracking
       if (bones.head && !dragActive) {
         const lookScale = curPose === 'talk' ? 0.45 : 1.0;
         tmpEuler.set(
-          (smoothLook.y * 0.12 + (isAtt ? 0.04 : 0)) * lookScale,
+          (smoothLook.y * 0.12 + (isAtt ? 0.05 : 0)) * lookScale,
           smoothLook.x * 0.28 * lookScale,
           0
         );
         tmpQuat.setFromEuler(tmpEuler);
         bones.head.quaternion.multiply(tmpQuat);
+      }
+
+      // 360° Inertial Spin & Elastic Return
+      if (stateRef.current.twirlRemaining > 0.01) {
+        const step = Math.min(stateRef.current.twirlRemaining, dt * 8.6);
+        userYaw += step;
+        stateRef.current.twirlRemaining -= step;
       }
 
       if (!dragActive) {
@@ -422,26 +725,65 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
         velYaw *= Math.pow(0.92, dt * 60);
         velPitch *= Math.pow(0.9, dt * 60);
 
-        if (now - lastInteractTime > 4200) {
+        if (now - lastInteractTime > 3800 && stateRef.current.twirlRemaining <= 0.01) {
           userPitch *= Math.pow(0.94, dt * 60);
           const wrapped = Math.atan2(Math.sin(userYaw), Math.cos(userYaw));
           userYaw = wrapped * Math.pow(0.96, dt * 60);
         }
       }
 
-      // Smoothly adjust vertical anchor between seated ledge and standing talking pose
-      const targetYOffset = curPose === 'sit' ? -0.02 : -0.02;
-      currentYOffset += (targetYOffset - currentYOffset) * Math.min(1, dt * 5.0);
+      const targetYOffset = -0.02 + tickleEnv * 0.035;
+      currentYOffset += (targetYOffset - currentYOffset) * Math.min(1, dt * 6.0);
       if (loadedRoot) {
         loadedRoot.position.y = currentYOffset;
       }
 
-      // Slight cute 3/4 turn toward the Hero title & input area when sitting
       const idleYaw = -0.14 * sitBlend;
       pivot.rotation.y = userYaw + idleYaw + (dragActive ? 0 : smoothLook.x * 0.12);
       pivot.rotation.x = userPitch;
 
-      // Hide floor contact shadow when perched on the command bar rim so nothing smudges the input box
+      // Update 3D Starlight Motes (ambient gentle orbit + burst physics on interactions!)
+      if (stateRef.current.burstReq !== lastHandledBurst) {
+        lastHandledBurst = stateRef.current.burstReq;
+        const originY = stateRef.current.burstOriginY;
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          const s = pSlots[i];
+          const a = (i / PARTICLE_COUNT) * Math.PI * 2 + Math.random() * 0.35;
+          const spd = 0.55 + Math.random() * 0.75;
+          s.vx = Math.cos(a) * spd;
+          s.vy = 0.45 + Math.random() * 0.85;
+          s.vz = Math.sin(a) * spd;
+          s.burstLife = 1.0;
+          pPositions[i * 3] = Math.cos(a) * 0.14;
+          pPositions[i * 3 + 1] = originY + (Math.random() - 0.5) * 0.12;
+          pPositions[i * 3 + 2] = Math.sin(a) * 0.14;
+        }
+      }
+
+      let anyBurst = false;
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const s = pSlots[i];
+        if (s.burstLife > 0.01) {
+          anyBurst = true;
+          s.burstLife = Math.max(0, s.burstLife - dt * 1.15);
+          pPositions[i * 3] += s.vx * dt;
+          pPositions[i * 3 + 1] += s.vy * dt;
+          pPositions[i * 3 + 2] += s.vz * dt;
+          s.vx *= Math.pow(0.92, dt * 60);
+          s.vz *= Math.pow(0.92, dt * 60);
+          s.vy -= 0.42 * dt;
+        } else {
+          s.angle += s.speed * dt;
+          const r = s.radius + Math.sin(t * 1.2 + i) * 0.04;
+          pPositions[i * 3] = Math.cos(s.angle) * r;
+          pPositions[i * 3 + 1] = s.y + Math.sin(t * 1.4 + i * 0.7) * 0.06;
+          pPositions[i * 3 + 2] = Math.sin(s.angle) * r;
+        }
+      }
+      pGeo.attributes.position.needsUpdate = true;
+      pMat.opacity = anyBurst ? 0.92 : isDark ? 0.58 : 0.32;
+      pMat.size = anyBurst ? 0.17 : 0.11;
+
       shadowMat.opacity = curPose === 'sit' ? 0 : 0.62;
       keyLight.position.x = 2.2 + smoothLook.x * 1.4;
       keyLight.position.y = 3.4 - smoothLook.y * 0.8;
@@ -460,6 +802,9 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
       window.removeEventListener('pointermove', onMove);
       dom.removeEventListener('pointerup', onUp);
       dom.removeEventListener('pointercancel', onUp);
+      pGeo.dispose();
+      pMat.dispose();
+      pTex.dispose();
       shadowTex.dispose();
       shadowMat.dispose();
       envTex?.dispose();

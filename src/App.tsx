@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Aperture,
   ArrowUp,
   ArrowUpRight,
   Briefcase,
@@ -28,7 +28,6 @@ import { PersistentMiniGlobe } from './components/PersistentMiniGlobe';
 import { PersistentMiniKeyboard } from './components/PersistentMiniKeyboard';
 import { ContextCursor } from './components/ui/ContextCursor';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
-import { LiquidGlassLens } from './components/ui/LiquidGlassLens';
 import { Magnetic } from './components/ui/Magnetic';
 import { ParticleButton } from './components/ui/ParticleButton';
 import { XiaokuiMascotCompanion } from './components/ui/XiaokuiMascotCompanion';
@@ -146,7 +145,6 @@ export default function App() {
   const t = TRANSLATIONS[lang];
   const [ambientMode, setAmbientMode] = useState<AmbientMode>('grid');
   const [fluidConfig, setFluidConfig] = useState<FluidShaderConfig>(DEFAULT_FLUID_CONFIG);
-  const [glassLensOpen, setGlassLensOpen] = useState(false);
 
   useSmoothScroll(LAB_FEATURES.SMOOTH_SCROLL_PARALLAX);
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => {
@@ -558,17 +556,90 @@ export default function App() {
     setPaletteMode('shell');
     setPaletteOpen(true);
   }, []);
-  const handleToggleTheme = useCallback(() => {
-    sfx.tick(580, 0.03);
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
+  const handleToggleTheme = useCallback(
+    (origin?: { clientX?: number; clientY?: number }) => {
+      const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+      sfx.foleyThemeRipple(next === 'dark');
       emitIslandPulse(
         next === 'dark' ? t.header.themeDarkToast : t.header.themeLightToast,
         'THEME'
       );
-      return next;
-    });
-  }, [t.header.themeDarkToast, t.header.themeLightToast]);
+
+      const docWithVT = document as Document & {
+        startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      };
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (
+        LAB_FEATURES.THEME_RIPPLE &&
+        typeof docWithVT.startViewTransition === 'function' &&
+        !prefersReduced
+      ) {
+        const x =
+          typeof origin?.clientX === 'number' && origin.clientX > 0
+            ? origin.clientX
+            : window.innerWidth - 36;
+        const y =
+          typeof origin?.clientY === 'number' && origin.clientY > 0 ? origin.clientY : 24;
+        const maxR = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y)
+        );
+
+        const transition = docWithVT.startViewTransition(() => {
+          flushSync(() => {
+            document.documentElement.setAttribute('data-theme', next);
+            setTheme(next);
+          });
+        });
+
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${maxR}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 540,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {});
+        return;
+      }
+
+      setTheme(next);
+    },
+    [theme, t.header.themeDarkToast, t.header.themeLightToast]
+  );
+
+  // Geek Shell Easter Egg: 6-second Zero-G Anti-Gravity Drift (`gravity` command)
+  const [zeroG, setZeroG] = useState(false);
+  const zeroGTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    const onGravity = () => {
+      if (zeroGTimerRef.current) window.clearTimeout(zeroGTimerRef.current);
+      sfx.foleyGravity(true);
+      setZeroG(true);
+      emitIslandPulse('ZERO-G FIELD · ACTIVE', 'EASTER');
+      zeroGTimerRef.current = window.setTimeout(() => {
+        sfx.foleyGravity(false);
+        setZeroG(false);
+      }, 6000);
+    };
+    window.addEventListener('kui:gravity', onGravity);
+    return () => {
+      window.removeEventListener('kui:gravity', onGravity);
+      if (zeroGTimerRef.current) window.clearTimeout(zeroGTimerRef.current);
+    };
+  }, []);
   const handleCycleAmbient = useCallback(() => {
     sfx.tick(660, 0.028);
     setAmbientMode((m) => {
@@ -585,27 +656,6 @@ export default function App() {
     });
   }, [t.header.bgToastPrefix]);
 
-  const handleToggleGlassLens = useCallback(() => {
-    if (!LAB_FEATURES.LIQUID_GLASS_LENS) return;
-    sfx.tick(720, 0.025);
-    setGlassLensOpen((v) => {
-      const next = !v;
-      emitIslandPulse(next ? 'LIQUID GLASS · ON' : 'LIQUID GLASS · OFF', 'LENS');
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!LAB_FEATURES.LIQUID_GLASS_LENS) return;
-    const onAltG = (e: KeyboardEvent) => {
-      if (e.altKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        handleToggleGlassLens();
-      }
-    };
-    window.addEventListener('keydown', onAltG);
-    return () => window.removeEventListener('keydown', onAltG);
-  }, [handleToggleGlassLens]);
   const handleToggleSfx = useCallback(() => {
     setSfxEnabled((prev) => {
       const next = !prev;
@@ -644,7 +694,7 @@ export default function App() {
     <div
       className={`kui-mobile-shell relative text-[var(--text)] md:min-h-screen ${
         ambientMode === 'dots' ? 'bg-dot-matrix' : 'bg-[var(--bg)]'
-      }`}
+      } ${zeroG ? 'kui-zero-g' : ''}`}
     >
       {/* Living Site-Wide Interactive Background (auto-paused on Play/Sites to preserve frame budget) */}
       <AmbientBackground
@@ -654,15 +704,8 @@ export default function App() {
         fluidConfig={fluidConfig}
       />
 
-      {/* Smart Context Cursor Pill & Optional Draggable Liquid Glass Lens */}
+      {/* Smart Context Cursor Pill */}
       {LAB_FEATURES.CONTEXT_CURSOR && <ContextCursor enabled />}
-      {LAB_FEATURES.LIQUID_GLASS_LENS && (
-        <LiquidGlassLens
-          open={glassLensOpen}
-          lang={lang}
-          onClose={() => setGlassLensOpen(false)}
-        />
-      )}
 
       {/* Clean Subtle Cursor Spotlight (no heavy backdrop-blur collision) */}
       <div
@@ -725,21 +768,6 @@ export default function App() {
               )}
               <span>{ambientMode}</span>
             </button>
-            {LAB_FEATURES.LIQUID_GLASS_LENS && (
-              <button
-                type="button"
-                onClick={handleToggleGlassLens}
-                title="液态玻璃折射透镜 (Alt+G)"
-                aria-label="Toggle Liquid Glass Lens"
-                className={`hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg border transition sm:flex ${
-                  glassLensOpen
-                    ? 'border-[var(--invert-bg)] bg-[var(--invert-bg)] text-[var(--invert-text)]'
-                    : 'border-[var(--border)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Aperture className="h-3.5 w-3.5" />
-              </button>
-            )}
             <button
               type="button"
               onClick={handleToggleSfx}
@@ -764,7 +792,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={handleToggleTheme}
+              onClick={(e) => handleToggleTheme(e)}
               title={theme === 'dark' ? t.header.toLightTitle : t.header.toDarkTitle}
               className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
             >
@@ -823,8 +851,10 @@ export default function App() {
                   {LAB_FEATURES.XIAOKUI_MASCOT && (
                     <XiaokuiMascotCompanion
                       lang={lang}
+                      theme={theme}
                       isTyping={input.trim().length > 0}
                       isFocused={heroInputFocused}
+                      typingPulse={input.length}
                       onQuickChat={(prompt) => {
                         dismissMeGuide();
                         ask(prompt);
