@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { ArticleItem, LangCode } from '../../types/kui';
+import { markImageLoaded, resolveArticleCoverUrl } from '../../utils/imageUrl';
 import { sfx } from '../../utils/sfx';
 
 interface WorkDomeGallery3DProps {
@@ -10,10 +11,10 @@ interface WorkDomeGallery3DProps {
 }
 
 const HINTS: Record<LangCode, string> = {
-  zh: '按住自由 360° 拖拽漫游 · 点击任意卡片直接阅读全文',
-  en: 'Drag 360° anywhere to roam the open dome · Click any card to read',
-  ja: 'ドラッグで 360° 自由に回遊・カードをクリックして記事を読む',
-  fr: 'Glisser librement à 360° · Cliquer une carte pour lire',
+  zh: '按住 360° 拖拽 · 滚轮或方向键 ← → 漫游 · 点击卡片直读全文',
+  en: 'Drag 360° · Scroll or ← → keys to roam · Click any card to read',
+  ja: '360° ドラッグ・ホイール / ← → キーで回遊・カードクリックで記事を読む',
+  fr: 'Glisser à 360° · Molette ou ← → pour naviguer · Cliquer pour lire',
 };
 
 /**
@@ -28,6 +29,7 @@ export const WorkDomeGallery3D: React.FC<WorkDomeGallery3DProps> = ({
 }) => {
   const rotRef = useRef({ yaw: 0, pitch: -4, velYaw: 0.06, velPitch: 0, dragging: false });
   const dragOriginRef = useRef({ x: 0, y: 0, moved: false });
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [angles, setAngles] = useState({ yaw: 0, pitch: -4 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [vw, setVw] = useState<number>(() =>
@@ -38,6 +40,39 @@ export const WorkDomeGallery3D: React.FC<WorkDomeGallery3DProps> = ({
     const onResize = () => setVw(window.innerWidth);
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Keyboard ← / → roaming + smooth trackpad / wheel horizontal & gentle scroll spin
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        rotRef.current.velYaw += 1.45;
+      } else if (e.key === 'ArrowRight') {
+        rotRef.current.velYaw -= 1.45;
+      }
+    };
+
+    const el = stageRef.current;
+    const onWheel = (e: WheelEvent) => {
+      const absX = Math.abs(e.deltaX);
+      const absY = Math.abs(e.deltaY);
+      if (absX > 2 || absY > 2) {
+        e.preventDefault();
+        const delta = absX >= absY ? e.deltaX : e.deltaY * 0.72;
+        rotRef.current.velYaw -= Math.max(-4.5, Math.min(4.5, delta * 0.022));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    el?.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      el?.removeEventListener('wheel', onWheel);
+    };
   }, []);
 
   const tiles = useMemo(() => {
@@ -124,6 +159,7 @@ export const WorkDomeGallery3D: React.FC<WorkDomeGallery3DProps> = ({
   return (
     <div className="relative left-1/2 -translate-x-1/2 w-screen overflow-x-clip">
       <div
+        ref={stageRef}
         data-cursor="3D · DOME"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -142,8 +178,10 @@ export const WorkDomeGallery3D: React.FC<WorkDomeGallery3DProps> = ({
           {tiles.map((tile) => {
             const worldYawRad = ((tile.theta + angles.yaw) * Math.PI) / 180;
             const facing = Math.cos(worldYawRad);
-            const opacity = Math.max(0.1, Math.min(1, 0.3 + facing * 0.72));
+            const opacity = Math.max(0.12, Math.min(1, 0.3 + facing * 0.72));
             const isHovered = hoveredId === tile.key;
+            // Subtle optical depth-of-field blur on far/side receding cards; front card stays razor-sharp
+            const dofBlur = isHovered ? 0 : Math.max(0, (0.52 - facing) * 2.4);
 
             return (
               <button
@@ -161,15 +199,18 @@ export const WorkDomeGallery3D: React.FC<WorkDomeGallery3DProps> = ({
                     isHovered ? 'scale(1.08)' : 'scale(1)'
                   }`,
                   opacity,
+                  filter: dofBlur > 0.15 ? `blur(${dofBlur.toFixed(2)}px)` : undefined,
                   backfaceVisibility: 'hidden',
                 }}
                 className="group absolute -left-[116px] -top-[76px] flex h-[152px] w-[232px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)]/92 p-3.5 text-left shadow-[0_24px_54px_-18px_rgba(0,0,0,0.28)] backdrop-blur-md transition-[box-shadow,border-color] duration-200 hover:border-[var(--text)] sm:-left-[138px] sm:-top-[88px] sm:h-[176px] sm:w-[276px]"
               >
                 {tile.article.cover && (
                   <img
-                    src={tile.article.cover}
+                    src={resolveArticleCoverUrl(tile.article.cover)}
                     alt={tile.article.title}
                     draggable={false}
+                    decoding="async"
+                    onLoad={(e) => markImageLoaded(e.currentTarget.src)}
                     className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-28 transition-opacity duration-200 group-hover:opacity-44"
                   />
                 )}

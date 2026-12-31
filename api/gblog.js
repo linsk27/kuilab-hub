@@ -131,7 +131,20 @@ function sanitizeAndNormalizeArticleHtml(rawSectionHtml, articleUrl) {
     }
   );
 
-  // 3. Resolve relative img src & srcset and add clean lazy loading
+function toProxiedImageUrl(absUrl) {
+  if (!absUrl) return '';
+  try {
+    const u = new URL(absUrl);
+    if (ALLOWED_ARTICLE_HOSTS.has(u.hostname.toLowerCase())) {
+      return `/api/img?u=${encodeURIComponent(u.href)}`;
+    }
+  } catch {
+    // ignore
+  }
+  return absUrl;
+}
+
+  // 3. Resolve relative img src & srcset, route through same-origin edge-cached image proxy
   html = html.replace(/<img([^>]+)>/gi, (_m, attrs) => {
     const srcMatch = attrs.match(/\bsrc=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
     const altMatch = attrs.match(/\balt=(?:"([^"]*)"|'([^']*)'|([^\s>]*))/i);
@@ -140,8 +153,9 @@ function sanitizeAndNormalizeArticleHtml(rawSectionHtml, articleUrl) {
     if (!rawSrc) return '';
     const absSrc = toAbsoluteUrl(rawSrc, articleUrl);
     if (/^javascript:/i.test(absSrc)) return '';
+    const fastSrc = toProxiedImageUrl(absSrc);
     const safeAlt = alt.replace(/"/g, '&quot;');
-    return `<img src="${absSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`;
+    return `<img src="${fastSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`;
   });
 
   // 4. Resolve relative anchor hrefs & open external links in new tab safely
@@ -283,13 +297,13 @@ export async function handleGblogRequest(req, res) {
       return;
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: true, article }));
     return;
   }
 
-  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
 
   // List mode: fetch GBlog pages 1 & 2 in parallel to get real cover images, categories, and subtitles
   const [page1Html, page2Html] = await Promise.all([

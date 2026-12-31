@@ -21,6 +21,12 @@ import { PROFILE, PROJECTS, RESUME } from '../data/knowledge';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { ArticleItem, LangCode, PageRoute, ProjectItem, ThemeMode } from '../types/kui';
 import { DEFAULT_FLUID_CONFIG, type FluidShaderConfig } from '../utils/fluidShader';
+import {
+  DEFAULT_WRITING_COVER,
+  isImageAlreadyLoaded,
+  markImageLoaded,
+  resolveArticleCoverUrl,
+} from '../utils/imageUrl';
 import { sfx } from '../utils/sfx';
 import { ArticleReader } from './ArticleReader';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -184,25 +190,16 @@ export const LabPage: React.FC<{
   );
 };
 
-const DEFAULT_WRITING_COVER = '/writing-default-cover.svg';
-
-function resolveArticleCover(rawCover?: string): string {
-  const src = String(rawCover || '').trim();
-  if (!src || /default-category-cover/i.test(src)) {
-    return DEFAULT_WRITING_COVER;
-  }
-  return src;
-}
-
 const ArticleCover: React.FC<{
   article: ArticleItem;
   index: number;
   lang: LangCode;
   variant?: 'editorial' | 'grid' | 'list';
 }> = ({ article, index, lang, variant = 'grid' }) => {
-  const resolved = resolveArticleCover(article.cover);
+  const resolved = resolveArticleCoverUrl(article.cover);
   const [src, setSrc] = useState<string>(resolved);
-  const [loaded, setLoaded] = useState<boolean>(false);
+  const [loaded, setLoaded] = useState<boolean>(() => isImageAlreadyLoaded(resolved));
+  const [instantReveal, setInstantReveal] = useState<boolean>(() => isImageAlreadyLoaded(resolved));
   const boxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const idxLabel = String(index + 1).padStart(2, '0');
@@ -214,23 +211,53 @@ const ArticleCover: React.FC<{
   const parallaxY = useTransform(scrollYProgress, [0, 1], ['-6%', '6%']);
 
   useEffect(() => {
-    const next = resolveArticleCover(article.cover);
+    const next = resolveArticleCoverUrl(article.cover);
+    const cached = isImageAlreadyLoaded(next);
     setSrc(next);
-    setLoaded(false);
+    setLoaded(cached);
+    setInstantReveal(cached);
   }, [article.cover]);
 
-  // Instant reveal for already-cached images + 6.5s stall guard so slow CDN images never stay blank
+  // Instant reveal for cached images + viewport-gated stall guard (never clobbers off-screen lazy images!)
   useEffect(() => {
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0) {
+      markImageLoaded(src);
       setLoaded(true);
       return;
     }
     if (loaded || src === DEFAULT_WRITING_COVER) return;
-    const timer = window.setTimeout(() => {
-      setSrc(DEFAULT_WRITING_COVER);
-    }, 6500);
-    return () => window.clearTimeout(timer);
+
+    let timer: number | null = null;
+    const armFallback = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        setSrc(DEFAULT_WRITING_COVER);
+      }, 9500);
+    };
+
+    const el = boxRef.current;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            armFallback();
+            io.disconnect();
+          }
+        },
+        { rootMargin: '120px' }
+      );
+      io.observe(el);
+      return () => {
+        io.disconnect();
+        if (timer !== null) window.clearTimeout(timer);
+      };
+    }
+
+    armFallback();
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [src, loaded]);
 
   const isDefault = src === DEFAULT_WRITING_COVER;
@@ -271,9 +298,13 @@ const ArticleCover: React.FC<{
           ref={imgRef}
           src={src}
           alt={article.title}
-          loading={index < 3 ? 'eager' : 'lazy'}
+          loading={index < 4 ? 'eager' : 'lazy'}
+          fetchPriority={index < 2 ? 'high' : 'auto'}
           decoding="async"
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            markImageLoaded(src);
+            setLoaded(true);
+          }}
           onError={() => {
             if (src !== DEFAULT_WRITING_COVER) {
               setSrc(DEFAULT_WRITING_COVER);
@@ -281,9 +312,9 @@ const ArticleCover: React.FC<{
               setLoaded(true);
             }
           }}
-          className={`h-full w-full object-cover transition-opacity duration-500 ease-out ${
-            loaded ? 'opacity-100' : 'opacity-0'
-          }`}
+          className={`h-full w-full object-cover ${
+            instantReveal ? '' : 'transition-opacity duration-300 ease-out'
+          } ${loaded ? 'opacity-100' : 'opacity-0'}`}
         />
       </motion.div>
       <div

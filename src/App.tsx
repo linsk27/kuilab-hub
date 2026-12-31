@@ -43,9 +43,6 @@ const ChatWorkspace = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
-const PersistentVoiceOrb = lazy(() =>
-  import('./components/PersistentVoiceOrb').then((m) => ({ default: m.PersistentVoiceOrb }))
-);
 const SitesPage = lazy(() =>
   import('./components/Pages').then((m) => ({ default: m.SitesPage }))
 );
@@ -67,16 +64,14 @@ const RouteFallback: React.FC<{ lang: LangCode }> = ({ lang }) => (
 import { FALLBACK_ARTICLES, PROFILE } from './data/knowledge';
 import { TRANSLATIONS } from './i18n/translations';
 import { useKuiAgent } from './hooks/useKuiAgent';
-import { useVoiceAssistant } from './hooks/useVoiceAssistant';
+import { prefetchCoverUrls } from './utils/imageUrl';
 import { sfx } from './utils/sfx';
 import type {
   AgentAction,
   ArticleItem,
-  CoreState,
   LangCode,
   PageRoute,
   ThemeMode,
-  VoiceMood,
 } from './types/kui';
 
 function isValidLang(v: string | null): v is LangCode {
@@ -115,10 +110,6 @@ function readHashRoute(): PageRoute {
   }
   return 'home';
 }
-
-// Feature flags: hide voice orb & AI reply TTS read-aloud until domestic server backend is deployed
-const ENABLE_VOICE_ORB = false;
-const ENABLE_VOICE_TTS = false;
 
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() =>
@@ -167,11 +158,6 @@ export default function App() {
   const spotRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const navTimerRef = useRef<number | null>(null);
-  const voiceAbortRef = useRef<AbortController | null>(null);
-  const voiceHistoryRef = useRef<{ role: 'user' | 'assistant'; content: string }[]>([]);
-  const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
-  const [voiceBusy, setVoiceBusy] = useState(false);
-  const [voiceStreamPhase, setVoiceStreamPhase] = useState<'idle' | 'synthesizing' | 'speaking'>('idle');
 
   const navigate = useCallback((next: PageRoute) => {
     setRoute(next);
@@ -208,178 +194,11 @@ export default function App() {
     [lang, navigate]
   );
 
-  const handleSpeakTurn = useCallback(
-    (turnId: string, text: string, mood: VoiceMood = 'cheerful') => {
-      if (!ENABLE_VOICE_TTS) return;
-      sfx.unlockAudio();
-      sfx.speakText(text, lang, mood, (isSpk) => {
-        setSpeakingTurnId(isSpk ? turnId : null);
-      });
-    },
-    [lang]
-  );
-
-  const handleStopSpeaking = useCallback(() => {
-    voiceAbortRef.current?.abort();
-    sfx.stopSpeaking();
-    setSpeakingTurnId(null);
-    setVoiceStreamPhase('idle');
-    setVoiceBusy(false);
-  }, []);
-
-  // Dedicated voice-only AI turn: NEVER switches to ChatWorkspace & ZERO popup tip bubbles!
-  const askVoiceDirect = useCallback(
-    async (spokenText: string) => {
-      const prompt = spokenText.trim();
-      if (!prompt) return;
-
-      voiceAbortRef.current?.abort();
-      const controller = new AbortController();
-      voiceAbortRef.current = controller;
-      const timeoutId = window.setTimeout(() => controller.abort(), 14_000);
-      setVoiceBusy(true);
-
-      let replyText = '';
-      let sentenceBuf = '';
-      let replyMood: VoiceMood = 'cheerful';
-      const voiceSessionId = sfx.beginSpeakStream((phase) => {
-        setVoiceStreamPhase(phase);
-      });
-
-      const flushCompleteSentences = (force = false) => {
-        const re = /[^！？。!?～~]+[！？。!?～~]+/gu;
-        let match;
-        let consumed = 0;
-        while ((match = re.exec(sentenceBuf)) !== null) {
-          const piece = match[0].trim();
-          if (piece.length >= 4) {
-            sfx.enqueueSpeakSentence(voiceSessionId, piece, lang, replyMood);
-            consumed = match.index + match[0].length;
-          }
-        }
-        if (consumed > 0) {
-          sentenceBuf = sentenceBuf.slice(consumed);
-        }
-        if (force && sentenceBuf.trim()) {
-          sfx.enqueueSpeakSentence(voiceSessionId, sentenceBuf.trim(), lang, replyMood);
-          sentenceBuf = '';
-        }
-      };
-
-      try {
-        const resp = await fetch('/api/agent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt,
-            history: voiceHistoryRef.current.slice(-6),
-            lang,
-            voiceMode: true,
-          }),
-          signal: controller.signal,
-        });
-        if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
-
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        const validRoutes: PageRoute[] = ['home', 'sites', 'projects', 'writing', 'lab', 'about'];
-        const validMoods: VoiceMood[] = ['cheerful', 'excited', 'cozy', 'playful', 'shy'];
-
-        const handlePacket = (eventName: string, rawData: string) => {
-          let data: Record<string, unknown>;
-          try {
-            data = JSON.parse(rawData);
-          } catch {
-            return;
-          }
-          if (eventName === 'mood' && validMoods.includes(data.mood as VoiceMood)) {
-            replyMood = data.mood as VoiceMood;
-          } else if (eventName === 'token' && typeof data.delta === 'string') {
-            replyText += data.delta;
-            sentenceBuf += data.delta;
-            flushCompleteSentences(false);
-          } else if (eventName === 'action') {
-            if (data.type === 'set_theme' && (data.value === 'light' || data.value === 'dark')) {
-              handleAgentAction({ type: 'set_theme', value: data.value });
-            } else if (
-              data.type === 'navigate' &&
-              validRoutes.includes(data.value as PageRoute)
-            ) {
-              handleAgentAction({
-                type: 'navigate',
-                value: data.value as PageRoute,
-                delayMs: typeof data.delayMs === 'number' ? data.delayMs : 700,
-              });
-            } else if (data.type === 'cycle_ambient') {
-              handleAgentAction({ type: 'cycle_ambient' });
-            }
-          }
-        };
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const packets = buffer.split('\n\n');
-          buffer = packets.pop() || '';
-          for (const packet of packets) {
-            let eventName = 'message';
-            const lines: string[] = [];
-            for (const line of packet.split('\n')) {
-              if (line.startsWith('event:')) eventName = line.slice(6).trim();
-              else if (line.startsWith('data:')) lines.push(line.slice(5).trim());
-            }
-            if (lines.length > 0) handlePacket(eventName, lines.join('\n'));
-          }
-        }
-
-        flushCompleteSentences(true);
-        sfx.endSpeakStream(voiceSessionId);
-        const cleanReply = replyText.trim();
-        if (cleanReply) {
-          voiceHistoryRef.current = [
-            ...voiceHistoryRef.current.slice(-4),
-            { role: 'user', content: prompt },
-            { role: 'assistant', content: cleanReply },
-          ];
-        }
-      } catch (err) {
-        sfx.endSpeakStream(voiceSessionId);
-        if ((err as Error)?.name !== 'AbortError') {
-          emitIslandPulse(lang === 'zh' ? '回复超时，再试一次吧' : 'Reply timeout', 'VOICE');
-        }
-      } finally {
-        window.clearTimeout(timeoutId);
-        setVoiceBusy(false);
-      }
-    },
-    [lang, handleAgentAction]
-  );
-
   const { turns, coreState, ask, resetChat } = useKuiAgent(handleAgentAction, lang);
-
-  const { listening, transcribing, micLevelRef, toggleListening, cancelAllVoice } =
-    useVoiceAssistant(
-      lang,
-      (spokenText) => {
-        askVoiceDirect(spokenText);
-      },
-      ENABLE_VOICE_ORB
-    );
-
-  const effectiveCoreState: CoreState = listening
-    ? 'listening'
-    : voiceStreamPhase === 'speaking' || Boolean(speakingTurnId)
-      ? 'speaking'
-      : transcribing || voiceBusy || voiceStreamPhase === 'synthesizing'
-        ? 'thinking'
-        : coreState;
 
   useEffect(() => {
     return () => {
       if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
-      voiceAbortRef.current?.abort();
     };
   }, []);
 
@@ -540,10 +359,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Warm top fallback covers immediately during idle time, then warm live GBlog covers once fetched
+    prefetchCoverUrls(FALLBACK_ARTICLES.map((a) => a.cover || ''), 4);
     fetch('/api/gblog')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.articles?.length) setArticles(data.articles);
+        if (data?.articles?.length) {
+          setArticles(data.articles);
+          prefetchCoverUrls(
+            data.articles.map((a: ArticleItem) => a.cover || ''),
+            6
+          );
+        }
       })
       .catch(() => {});
   }, []);
@@ -739,10 +566,12 @@ export default function App() {
 
           <div className="pointer-events-none absolute inset-x-0 top-2 z-50 flex justify-center">
             <DynamicIsland
-              coreState={effectiveCoreState}
+              coreState={coreState}
               theme={theme}
               lang={lang}
               ambientMode={ambientMode}
+              sfxEnabled={sfxEnabled}
+              onEnableSfx={() => setSfxEnabled(true)}
               onCycleAmbient={handleCycleAmbient}
               onToggleTheme={handleToggleTheme}
               onOpenShell={handleOpenShell}
@@ -960,7 +789,7 @@ export default function App() {
 
               {/* Right: Frameless 4-Form 3D Morphing Point Cloud (Anime Avatar ↔ Sphere ↔ Torus ↔ Tensor) */}
               <div className="shrink-0" data-cursor="MORPH">
-                <NeuralPointCloud theme={theme} coreState={effectiveCoreState} size={400} />
+                <NeuralPointCloud theme={theme} coreState={coreState} size={400} />
               </div>
             </motion.section>
           )}
@@ -971,17 +800,14 @@ export default function App() {
               articles={articles}
               lang={lang}
               theme={theme}
-              speakingTurnId={speakingTurnId}
+              speakingTurnId={null}
               onAsk={ask}
-              onReset={() => {
-                handleStopSpeaking();
-                resetChat();
-              }}
+              onReset={resetChat}
               onNavigate={navigate}
               onPreviewUrl={(title, url) => setPreviewModal({ title, url })}
-              enableReadAloud={ENABLE_VOICE_TTS}
-              onSpeakTurn={handleSpeakTurn}
-              onStopSpeaking={handleStopSpeaking}
+              enableReadAloud={false}
+              onSpeakTurn={() => {}}
+              onStopSpeaking={() => {}}
             />
           )}
 
@@ -1022,28 +848,6 @@ export default function App() {
           </Suspense>
         </ErrorBoundary>
       </main>
-
-      {/* Persistent Floating Audio-Reactive Voice Assistant Orb (temporarily hidden until domestic server is ready) */}
-      {ENABLE_VOICE_ORB && (
-        <Suspense fallback={null}>
-          <PersistentVoiceOrb
-            theme={theme}
-            lang={lang}
-            coreState={effectiveCoreState}
-            micLevelRef={micLevelRef}
-            inChat={inChat}
-            onToggleMic={() => {
-              if (voiceBusy || voiceStreamPhase !== 'idle') {
-                handleStopSpeaking();
-                cancelAllVoice();
-                return;
-              }
-              toggleListening();
-            }}
-            onStopSpeaking={handleStopSpeaking}
-          />
-        </Suspense>
-      )}
 
       {/* Persistent Bottom-Left 3D Mechanical Keyboard Feedback Widget (auto-tucks on content pages/chat at mid viewports) */}
       <PersistentMiniKeyboard

@@ -1,8 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gamepad2, LayoutGrid, Moon, Sun, Terminal } from 'lucide-react';
+import {
+  CloudRain,
+  Gamepad2,
+  LayoutGrid,
+  Moon,
+  Music2,
+  Radio,
+  Sun,
+  Terminal,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type { CoreState, LangCode, PageRoute, ThemeMode } from '../../types/kui';
+import { ambientSoundscape, type SoundscapePreset } from '../../utils/ambientSoundscape';
+import { sfx } from '../../utils/sfx';
 import type { AmbientMode } from '../AmbientBackground';
 import { SlidingNumber } from './SlidingNumber';
 
@@ -23,11 +36,59 @@ interface DynamicIslandProps {
   theme: ThemeMode;
   lang: LangCode;
   ambientMode: AmbientMode;
+  sfxEnabled?: boolean;
+  onEnableSfx?: () => void;
   onCycleAmbient: () => void;
   onToggleTheme: () => void;
   onOpenShell: () => void;
   onNavigate: (route: PageRoute) => void;
 }
+
+const SOUNDSCAPE_COPY: Record<
+  LangCode,
+  {
+    header: string;
+    off: string;
+    presets: { id: Exclude<SoundscapePreset, 'off'>; label: string; toast: string }[];
+  }
+> = {
+  zh: {
+    header: '专注声景 · WEB AUDIO',
+    off: '关闭',
+    presets: [
+      { id: 'rain', label: '深夜雨声', toast: '声景 · 深夜雨声' },
+      { id: 'lofi', label: '暖调 Lo-Fi', toast: '声景 · 暖调 Lo-Fi' },
+      { id: 'focus', label: '极客专注', toast: '声景 · 极客专注' },
+    ],
+  },
+  en: {
+    header: 'FOCUS SOUNDSCAPE',
+    off: 'Off',
+    presets: [
+      { id: 'rain', label: 'Rain', toast: 'AUDIO · NIGHT RAIN' },
+      { id: 'lofi', label: 'Lo-Fi', toast: 'AUDIO · WARM LO-FI' },
+      { id: 'focus', label: 'Focus', toast: 'AUDIO · DEEP FOCUS' },
+    ],
+  },
+  ja: {
+    header: 'フォーカス環境音',
+    off: '停止',
+    presets: [
+      { id: 'rain', label: '夜の雨', toast: '環境音 · 夜の雨' },
+      { id: 'lofi', label: 'Lo-Fi', toast: '環境音 · Lo-Fi' },
+      { id: 'focus', label: '集中', toast: '環境音 · 集中' },
+    ],
+  },
+  fr: {
+    header: 'AMBIANCE SONORE',
+    off: 'Arrêt',
+    presets: [
+      { id: 'rain', label: 'Pluie', toast: 'AUDIO · PLUIE' },
+      { id: 'lofi', label: 'Lo-Fi', toast: 'AUDIO · LO-FI' },
+      { id: 'focus', label: 'Focus', toast: 'AUDIO · FOCUS' },
+    ],
+  },
+};
 
 const EQ_DELAYS = ['0ms', '140ms', '280ms', '90ms'];
 const EQ_HEIGHTS = [6, 10, 8, 5];
@@ -52,19 +113,31 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   theme,
   lang,
   ambientMode,
+  sfxEnabled = true,
+  onEnableSfx,
   onCycleAmbient,
   onToggleTheme,
   onOpenShell,
   onNavigate,
 }) => {
   const t = TRANSLATIONS[lang];
+  const scCopy = SOUNDSCAPE_COPY[lang];
   const [clock, setClock] = useState('');
   const [pulse, setPulse] = useState<IslandPulse | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [soundState, setSoundState] = useState(() => ambientSoundscape.getState());
   const [vw, setVw] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
+
+  useEffect(() => ambientSoundscape.subscribe(setSoundState), []);
+
+  useEffect(() => {
+    if (!sfxEnabled && soundState.preset !== 'off') {
+      ambientSoundscape.stop();
+    }
+  }, [sfxEnabled, soundState.preset]);
 
   useEffect(() => {
     const onResize = () => setVw(window.innerWidth);
@@ -123,12 +196,27 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     };
   }, [expanded]);
 
+  const isSoundPlaying = soundState.preset !== 'off';
   const isAiBusy =
     coreState === 'thinking' ||
     coreState === 'streaming' ||
     coreState === 'listening' ||
     coreState === 'speaking';
   const isLive = Boolean(pulse) || isAiBusy;
+  const eqActive = isLive || isSoundPlaying;
+
+  const handleToggleSoundscape = (preset: Exclude<SoundscapePreset, 'off'>) => {
+    const turningOn = soundState.preset !== preset;
+    if (turningOn && !sfxEnabled) {
+      onEnableSfx?.();
+    }
+    sfx.tick(turningOn ? 760 : 520, 0.022);
+    ambientSoundscape.setPreset(turningOn ? preset : 'off');
+    if (turningOn) {
+      const item = scCopy.presets.find((p) => p.id === preset);
+      if (item) emitIslandPulse(item.toast, 'AUDIO');
+    }
+  };
 
   const liveText = pulse
     ? pulse.text
@@ -262,10 +350,10 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                   <span
                     key={i}
                     style={{
-                      height: isLive || expanded ? h : hovered ? Math.max(4, h - 1) : 4,
-                      background: isLive ? 'var(--island-eq-live)' : 'var(--island-eq)',
+                      height: eqActive || expanded ? h : hovered ? Math.max(4, h - 1) : 4,
+                      background: eqActive ? 'var(--island-eq-live)' : 'var(--island-eq)',
                       animationDelay: EQ_DELAYS[i],
-                      animationPlayState: isLive || hovered || expanded ? 'running' : 'paused',
+                      animationPlayState: eqActive || hovered || expanded ? 'running' : 'paused',
                     }}
                     className="kui-eq-bar w-[2px] rounded-full transition-[height] duration-200"
                   />
@@ -350,6 +438,79 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                       <Gamepad2 className="h-3.5 w-3.5 shrink-0 opacity-75" />
                       <span className="truncate">{t.island.play}</span>
                     </button>
+                  </div>
+
+                  {/* Pure Web Audio Procedural Focus Soundscape Deck */}
+                  <div
+                    className="my-2.5 h-px w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent, var(--island-divider), transparent)',
+                    }}
+                  />
+
+                  <div className="space-y-2">
+                    <div className="font-mono-ui flex items-center justify-between px-0.5 text-[9.5px] tracking-[0.12em] text-[var(--island-text-muted)]">
+                      <span>{scCopy.header}</span>
+                      {isSoundPlaying && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.tick(480, 0.02);
+                            ambientSoundscape.stop();
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] text-[var(--island-text)] opacity-80 transition hover:opacity-100"
+                        >
+                          <VolumeX className="h-2.5 w-2.5" />
+                          <span>{scCopy.off}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {scCopy.presets.map((p) => {
+                        const active = soundState.preset === p.id;
+                        const Icon =
+                          p.id === 'rain' ? CloudRain : p.id === 'lofi' ? Music2 : Radio;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleToggleSoundscape(p.id)}
+                            className={`kui-island-tile flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] transition ${
+                              active
+                                ? 'ring-1 ring-[var(--island-eq-live)] font-semibold'
+                                : 'opacity-85 hover:opacity-100'
+                            }`}
+                          >
+                            <Icon
+                              className="h-3.5 w-3.5"
+                              style={active ? { color: 'var(--island-eq-live)' } : undefined}
+                            />
+                            <span className="truncate">{p.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isSoundPlaying && (
+                      <div className="flex items-center gap-2 px-1 pt-0.5">
+                        <Volume2 className="h-3 w-3 shrink-0 text-[var(--island-text-muted)]" />
+                        <input
+                          type="range"
+                          min={0.1}
+                          max={1}
+                          step={0.05}
+                          value={soundState.volume}
+                          onChange={(e) => ambientSoundscape.setVolume(Number(e.target.value))}
+                          aria-label="Soundscape volume"
+                          className="h-1 flex-1 cursor-pointer accent-[var(--island-eq-live)]"
+                        />
+                        <span className="font-mono-ui w-7 text-right text-[9.5px] tabular-nums text-[var(--island-text-muted)]">
+                          {Math.round(soundState.volume * 100)}%
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>

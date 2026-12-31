@@ -7,6 +7,7 @@ import { handleGblogRequest } from './api/gblog.js';
 import { handleGeoRequest } from './api/geo.js';
 import { handleGithubRequest } from './api/github.js';
 import { handleGuestbookRequest } from './api/guestbook.js';
+import { handleImageProxyRequest } from './api/img.js';
 import { handleSttRequest } from './api/stt.js';
 import { handleTtsRequest } from './api/tts.js';
 
@@ -86,6 +87,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/geo') return handleGeoRequest(req, res);
   if (urlPath === '/api/github') return handleGithubRequest(req, res);
   if (urlPath === '/api/guestbook') return handleGuestbookRequest(req, res);
+  if (urlPath === '/api/img') return handleImageProxyRequest(req, res);
   if (urlPath === '/api/stt') return handleSttRequest(req, res);
   if (urlPath === '/api/tts') return handleTtsRequest(req, res);
 

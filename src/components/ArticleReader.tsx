@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ArticleItem, LangCode } from '../types/kui';
+import { resolveArticleCoverUrl } from '../utils/imageUrl';
 import { sfx } from '../utils/sfx';
 import { XiaokuiSketchLoader } from './ui/XiaokuiSketchLoader';
 
@@ -109,9 +110,7 @@ const READER_COPY: Record<
 };
 
 function resolveCover(raw?: string): string {
-  const s = String(raw || '').trim();
-  if (!s || /default-category-cover/i.test(s)) return DEFAULT_COVER;
-  return s;
+  return resolveArticleCoverUrl(raw);
 }
 
 const articleCache = new Map<string, LoadedArticle>();

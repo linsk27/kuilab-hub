@@ -30,7 +30,7 @@ interface Xiaokui3DModelProps {
   className?: string;
 }
 
-const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=4';
+const RIGGED_MODEL_URL = '/models/xiaokui-rigged.glb?v=5';
 
 interface ParticleSlot {
   angle: number;
@@ -116,19 +116,24 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isCompactMobile,
+        antialias: true,
         alpha: true,
-        powerPreference: isCompactMobile ? 'default' : 'high-performance',
+        powerPreference: 'high-performance',
       });
     } catch {
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactMobile ? 1.75 : 2));
+    // Supersample at >= 2.5x on desktop (and >= 2.25x on compact/mobile) so 148x196 stays razor-sharp even on 1x DPR screens
+    const dpr = window.devicePixelRatio || 1;
+    const targetRatio = isCompactMobile
+      ? Math.max(2.25, Math.min(dpr * 1.25, 3))
+      : Math.max(2.5, Math.min(dpr * 1.5, 3.25));
+    renderer.setPixelRatio(targetRatio);
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = stateRef.current.theme === 'dark' ? 1.06 : 0.98;
+    renderer.toneMappingExposure = stateRef.current.theme === 'dark' ? 1.05 : 0.96;
     renderer.setClearColor(0x000000, 0);
 
     host.innerHTML = '';
@@ -301,11 +306,21 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
               for (const m of mats) {
                 const std = m as THREE.MeshStandardMaterial;
                 if (std && 'envMapIntensity' in std) {
-                  std.envMapIntensity = envTex ? 0.64 : 0.2;
-                  if (std.roughness !== undefined) {
-                    std.roughness = Math.max(0.45, Math.min(0.88, std.roughness));
+                  // Maximize anisotropic texture sharpness across albedo/normal/roughness maps
+                  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+                  for (const tex of [std.map, std.normalMap, std.roughnessMap, std.metalnessMap]) {
+                    if (tex) {
+                      tex.anisotropy = maxAniso;
+                      tex.minFilter = THREE.LinearMipmapLinearFilter;
+                      tex.magFilter = THREE.LinearFilter;
+                      tex.needsUpdate = true;
+                    }
                   }
-                  // Pure fragment-only Japanese Anime Cel-Lift + Fresnel Rim + Ink Edge (100% skinning-safe!)
+                  std.envMapIntensity = envTex ? 0.58 : 0.2;
+                  if (std.roughness !== undefined) {
+                    std.roughness = Math.max(0.46, Math.min(0.86, std.roughness));
+                  }
+                  // Pure fragment-only Japanese Anime Crisp Contrast + Fresnel Rim + Ink Edge (100% skinning-safe!)
                   std.onBeforeCompile = (shader) => {
                     shader.uniforms.uRimColor = rimUniforms.uRimColor;
                     shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
@@ -321,20 +336,20 @@ export const Xiaokui3DModel: React.FC<Xiaokui3DModelProps> = ({
                       .replace(
                         '#include <dithering_fragment>',
                         `float kuiNdotV = max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
-                        float kuiRim = pow(1.0 - kuiNdotV, 3.0);
-                        // Subtle stylized anime cel-ramp softening (warms shadows, keeps highlights crisp)
+                        float kuiRim = pow(1.0 - kuiNdotV, 3.2);
+                        // Gentle micro-contrast + vibrancy so anime eyes, lashes & outfit trim stay crisp
                         float kuiLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-                        float kuiCelBoost = smoothstep(0.08, 0.42, kuiLum) * 0.065;
-                        gl_FragColor.rgb += gl_FragColor.rgb * kuiCelBoost;
+                        vec3 kuiSat = mix(vec3(kuiLum), gl_FragColor.rgb, 1.09);
+                        gl_FragColor.rgb = clamp((kuiSat - 0.5) * 1.05 + 0.5, 0.0, 1.0);
                         // Crisp thin anime ink contour at extreme grazing angles in Light mode
-                        float kuiInk = smoothstep(0.22, 0.06, kuiNdotV) * (1.0 - uIsDark) * 0.24;
-                        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.14, 0.15, 0.20), kuiInk);
+                        float kuiInk = smoothstep(0.20, 0.05, kuiNdotV) * (1.0 - uIsDark) * 0.26;
+                        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.13, 0.18), kuiInk);
                         // Silky golden/champagne studio rim highlight
                         gl_FragColor.rgb += uRimColor * kuiRim * uRimStrength;
                         #include <dithering_fragment>`
                       );
                   };
-                  std.customProgramCacheKey = () => 'xiaokui-anime-cel-rim-v2';
+                  std.customProgramCacheKey = () => 'xiaokui-anime-cel-rim-v3';
                   std.needsUpdate = true;
                 }
               }
