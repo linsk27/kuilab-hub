@@ -9,6 +9,7 @@ import { handleGuestbookRequest } from './api/guestbook.js';
 import { handleImageProxyRequest } from './api/img.js';
 import { handleSttRequest } from './api/stt.js';
 import { handleTtsRequest } from './api/tts.js';
+import { handleVisitsRequest } from './api/visits.js';
 
 function localApiPlugin() {
   return {
@@ -22,6 +23,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/img', (req, res) => handleImageProxyRequest(req, res));
       server.middlewares.use('/api/stt', (req, res) => handleSttRequest(req, res));
       server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
+      server.middlewares.use('/api/visits', (req, res) => handleVisitsRequest(req, res));
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/agent', (req, res) => handleAgentRequest(req, res));
@@ -32,6 +34,7 @@ function localApiPlugin() {
       server.middlewares.use('/api/img', (req, res) => handleImageProxyRequest(req, res));
       server.middlewares.use('/api/stt', (req, res) => handleSttRequest(req, res));
       server.middlewares.use('/api/tts', (req, res) => handleTtsRequest(req, res));
+      server.middlewares.use('/api/visits', (req, res) => handleVisitsRequest(req, res));
     },
   };
 }

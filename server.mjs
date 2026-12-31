@@ -10,6 +10,7 @@ import { handleGuestbookRequest } from './api/guestbook.js';
 import { handleImageProxyRequest } from './api/img.js';
 import { handleSttRequest } from './api/stt.js';
 import { handleTtsRequest } from './api/tts.js';
+import { handleVisitsRequest } from './api/visits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, 'dist');
@@ -90,6 +91,7 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === '/api/img') return handleImageProxyRequest(req, res);
   if (urlPath === '/api/stt') return handleSttRequest(req, res);
   if (urlPath === '/api/tts') return handleTtsRequest(req, res);
+  if (urlPath === '/api/visits') return handleVisitsRequest(req, res);
 
   // Static file serving from dist/ with SPA fallback
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');

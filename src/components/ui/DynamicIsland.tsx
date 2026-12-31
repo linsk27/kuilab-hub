@@ -37,6 +37,7 @@ interface DynamicIslandProps {
   theme: ThemeMode;
   lang: LangCode;
   ambientMode: AmbientMode;
+  visits?: { pv: number; uv: number; online: number } | null;
   sfxEnabled?: boolean;
   onEnableSfx?: () => void;
   onCycleAmbient: () => void;
@@ -114,6 +115,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   theme,
   lang,
   ambientMode,
+  visits = null,
   sfxEnabled = true,
   onEnableSfx,
   onCycleAmbient,
@@ -517,6 +519,31 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {visits && (
+                    <div className="font-mono-ui mt-2.5 flex items-center justify-between border-t border-[var(--island-divider)] pt-2 text-[9.5px] tabular-nums text-[var(--island-text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 text-[var(--island-text)]">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        </span>
+                        <SlidingNumber value={visits.online} />
+                        <span className="text-[var(--island-text-muted)]">
+                          {lang === 'zh'
+                            ? '人在线'
+                            : lang === 'ja'
+                              ? '人閲覧中'
+                              : lang === 'fr'
+                                ? 'en ligne'
+                                : 'online'}
+                        </span>
+                      </span>
+                      <span className="text-[var(--island-text)]">
+                        PV <SlidingNumber value={visits.pv.toLocaleString()} /> · UV{' '}
+                        <SlidingNumber value={visits.uv.toLocaleString()} />
+                      </span>
+                    </div>
+                  )}
                 </div>
               </motion.div>
             )}

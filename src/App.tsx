@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Briefcase,
   Command,
+  Eye,
   Globe,
   Grid2x2,
   LayoutGrid,
@@ -30,6 +31,7 @@ import { ContextCursor } from './components/ui/ContextCursor';
 import { DynamicIsland, emitIslandPulse } from './components/ui/DynamicIsland';
 import { Magnetic } from './components/ui/Magnetic';
 import { ParticleButton } from './components/ui/ParticleButton';
+import { SlidingNumber } from './components/ui/SlidingNumber';
 import { XiaokuiMascotCompanion } from './components/ui/XiaokuiMascotCompanion';
 import { XiaokuiSketchLoader } from './components/ui/XiaokuiSketchLoader';
 import { MetallicTitle } from './components/ui/MetallicTitle';
@@ -152,6 +154,25 @@ export default function App() {
   const [input, setInput] = useState('');
   const [heroInputFocused, setHeroInputFocused] = useState(false);
   const [articles, setArticles] = useState<ArticleItem[]>(FALLBACK_ARTICLES);
+  const [visits, setVisits] = useState<{ pv: number; uv: number; online: number } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.sessionStorage.getItem('kui-visits-cache');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.pv === 'number' && parsed.pv > 0) {
+          return {
+            pv: parsed.pv,
+            uv: typeof parsed.uv === 'number' ? parsed.uv : 1,
+            online: typeof parsed.online === 'number' && parsed.online > 0 ? parsed.online : 1,
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const [previewModal, setPreviewModal] = useState<{ title: string; url: string } | null>(
     null
   );
@@ -389,6 +410,68 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Live persistent site visit counter + 25s active-tab online presence heartbeat
+  useEffect(() => {
+    let cancelled = false;
+    let alreadyCounted = false;
+    let sid = '';
+    try {
+      alreadyCounted = window.sessionStorage.getItem('kui-visit-counted') === '1';
+      sid = window.sessionStorage.getItem('kui-tab-sid') || '';
+      if (!sid) {
+        sid = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        window.sessionStorage.setItem('kui-tab-sid', sid);
+      }
+    } catch {
+      sid = Math.random().toString(36).slice(2, 10);
+    }
+
+    const syncVisits = (mode: 'count' | 'heartbeat') => {
+      const url =
+        mode === 'count'
+          ? `/api/visits?sid=${encodeURIComponent(sid)}`
+          : `/api/visits?hb=1&sid=${encodeURIComponent(sid)}`;
+      fetch(url, {
+        method: mode === 'count' ? 'POST' : 'GET',
+        cache: 'no-store',
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (cancelled || !d?.ok || typeof d.pv !== 'number') return;
+          const next = {
+            pv: d.pv,
+            uv: typeof d.uv === 'number' ? d.uv : 1,
+            online: typeof d.online === 'number' && d.online > 0 ? d.online : 1,
+          };
+          setVisits(next);
+          try {
+            window.sessionStorage.setItem('kui-visit-counted', '1');
+            window.sessionStorage.setItem('kui-visits-cache', JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncVisits(alreadyCounted ? 'heartbeat' : 'count');
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) syncVisits('heartbeat');
+    }, 25_000);
+
+    const onVis = () => {
+      if (!document.hidden) syncVisits('heartbeat');
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
   const handleOpenPalette = useCallback(() => {
     setPaletteMode('quick');
     setPaletteOpen(true);
@@ -565,7 +648,7 @@ export default function App() {
       {/* Minimal Top Brand + True-Center Dynamic Island + Compact Utilities + Soft Edge-Fade Veil */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg)]/82 backdrop-blur-xl">
         <div className="relative mx-auto flex h-12 max-w-6xl items-center justify-between px-3.5 sm:px-8">
-          <div className="relative z-10 flex justify-start">
+          <div className="relative z-10 flex items-center justify-start gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -576,6 +659,46 @@ export default function App() {
             >
               KUI LAB
             </button>
+            {visits && (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.tick(720, 0.02);
+                  const toast =
+                    lang === 'zh'
+                      ? `在线 ${visits.online} · 浏览 ${visits.pv.toLocaleString()} · 访客 ${visits.uv.toLocaleString()}`
+                      : lang === 'ja'
+                        ? `現在 ${visits.online} 人 · 閲覧 ${visits.pv.toLocaleString()} · 訪問者 ${visits.uv.toLocaleString()}`
+                        : lang === 'fr'
+                          ? `${visits.online} en ligne · ${visits.pv.toLocaleString()} vues · ${visits.uv.toLocaleString()} visiteurs`
+                          : `${visits.online} online · ${visits.pv.toLocaleString()} views · ${visits.uv.toLocaleString()} visitors`;
+                  emitIslandPulse(toast, 'LIVE');
+                }}
+                title={
+                  lang === 'zh'
+                    ? `正在访问 ${visits.online} · 总浏览 ${visits.pv.toLocaleString()} · 独立访客 ${visits.uv.toLocaleString()}`
+                    : lang === 'ja'
+                      ? `現在閲覧中 ${visits.online} · 総閲覧数 ${visits.pv.toLocaleString()} · 訪問者 ${visits.uv.toLocaleString()}`
+                      : lang === 'fr'
+                        ? `En ligne : ${visits.online} · ${visits.pv.toLocaleString()} vues · ${visits.uv.toLocaleString()} visiteurs`
+                        : `${visits.online} online now · ${visits.pv.toLocaleString()} views · ${visits.uv.toLocaleString()} visitors`
+                }
+                className="font-mono-ui hidden cursor-pointer items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/70 px-2.5 py-0.5 text-[10px] tabular-nums text-[var(--text-3)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)] active:scale-95 sm:inline-flex"
+              >
+                <span className="inline-flex items-center gap-1 text-[var(--text-2)]">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  </span>
+                  <SlidingNumber value={visits.online} />
+                </span>
+                <span className="h-2.5 w-px bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1">
+                  <Eye className="h-2.5 w-2.5 opacity-75" />
+                  <SlidingNumber value={visits.pv.toLocaleString()} />
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="pointer-events-none absolute inset-x-0 top-2 z-50 flex justify-center">
@@ -584,6 +707,7 @@ export default function App() {
               theme={theme}
               lang={lang}
               ambientMode={ambientMode}
+              visits={visits}
               sfxEnabled={sfxEnabled}
               onEnableSfx={() => setSfxEnabled(true)}
               onCycleAmbient={handleCycleAmbient}
